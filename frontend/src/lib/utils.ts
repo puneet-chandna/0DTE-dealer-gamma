@@ -35,8 +35,8 @@ export function formatNumber(value: number, decimals: number = 2): string {
  */
 export function formatGEX(value: number): string {
   const billions = value / 1e9;
-  const sign = billions >= 0 ? '+' : '';
-  return `${sign}$${billions.toFixed(2)}B`;
+  const sign = billions >= 0 ? '+' : '-';
+  return `${sign}$${Math.abs(billions).toFixed(2)}B`;
 }
 
 /**

@@ -56,9 +56,10 @@ describe('formatGEX', () => {
     expect(formatGEX(2.5e9)).toBe('+$2.50B');
   });
 
-  it('formats negative GEX without + prefix', () => {
-    expect(formatGEX(-1e9)).toBe('$-1.00B');
-    expect(formatGEX(-500e6)).toBe('$-0.50B');
+  it('formats negative GEX with - prefix before $', () => {
+    expect(formatGEX(-1e9)).toBe('-$1.00B');
+    expect(formatGEX(-500e6)).toBe('-$0.50B');
+    expect(formatGEX(-27.76e9)).toBe('-$27.76B');
   });
 
   it('formats zero GEX', () => {
