@@ -112,9 +112,35 @@ jobs:
           done
           signing=()
           if [ "$RUNNER_OS" = macOS ]; then
-            if [ -n "${CSC_LINK:-}" ]; then signing=(-c.extraMetadata.signed=true); else signing=(-c.mac.identity=- -c.mac.notarize=false); fi
+            if [ -n "${CSC_LINK:-}" ]; then
+              signing=(-c.extraMetadata.signed=true)
+            else
+              signing=(-c.mac.identity=- -c.mac.notarize=false)
+              export CSC_FOR_PULL_REQUEST=true # Safe here: there is no certificate to leak.
+            fi
           fi
           npm run pack -- --${{ matrix.arch }} ${signing[@]+"${signing[@]}"}
+      - name: Open the Mac app and close it
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          app=$(echo dist/mac*/*.app)
+          # electron-builder leaves pull requests unsigned once there is a certificate.
+          if [ -z "$CSC_LINK" ] || [ "$GITHUB_EVENT_NAME" != pull_request ]; then codesign --verify --deep --strict "$app"; fi
+          address="$HOME/Library/Application Support/0dte-research/server.address"
+          "$app/Contents/MacOS/0DTE Research" > app.log 2>&1 &
+          for _ in $(seq 120); do [ -s "$address" ] && break; sleep 1; done
+          cat app.log
+          curl -fsS "$(cat "$address")/dashboard/" | grep "0DTE Research" > /dev/null
+          sleep 10
+          screencapture -x window.png
+          kill %1
+          wait %1 || true
+          [ ! -e "$address" ] # The server it started has closed too.
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with: { name: "window-${{ matrix.arch }}", path: desktop/window.png, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ runner.os }}-${{ matrix.arch }}
@@ -148,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir out
-          rm -rf files/page
+          rm -rf files/page files/window-*
           # Both Mac builds write latest-mac.yml. Keep one that lists the files of both.
           if [ -f files/desktop-macOS-x64/latest-mac.yml ] && [ -f files/desktop-macOS-arm64/latest-mac.yml ]; then
             yq eval-all 'select(fi == 0) *+ {"files": (select(fi == 1).files)} | select(fi == 0)' \
