@@ -41,19 +41,19 @@ test('reports a missing program', async () => {
   await assert.rejects(startServer('/no/such/program', []).ready, /ENOENT/);
 });
 
-test('notices when a shared server closes, and not before', async () => {
+test('notices when a shared server closes, and not before', async (t) => {
   let answer = '{"app":"rehedge"}';
   const shared = http.createServer((_request, reply) => reply.end(answer));
+  t.after(() => { shared.close(); shared.closeAllConnections(); });
   await new Promise((resolve) => shared.listen(0, '127.0.0.1', resolve));
   let gone = 0;
   let notice;
   const noticed = new Promise((resolve) => { notice = resolve; });
-  watchShared(`http://127.0.0.1:${shared.address().port}`, () => { gone += 1; notice(); }, { every: 20 });
+  const stopWatching = watchShared(`http://127.0.0.1:${shared.address().port}`, () => { gone += 1; notice(); }, { every: 20 });
+  t.after(stopWatching);
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(gone, 0);
   answer = '{"app":"something else"}'; // Another program has taken the port.
   await noticed;
   assert.equal(gone, 1);
-  shared.close();
-  shared.closeAllConnections();
 });

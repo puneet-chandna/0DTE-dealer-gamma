@@ -76,7 +76,8 @@ def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
     web = tmp_path / "web"
     (web / "dashboard").mkdir(parents=True)
     (web / "dashboard" / "index.html").write_text("the page")
-    data = tmp_path / "100% mine? #1"
+    # Characters that mean something in a URL. Windows does not allow ? in a name.
+    data = tmp_path / ("100% mine #1" if sys.platform == "win32" else "100% mine? #1")
     program = (
         "import sys; from pathlib import Path; from app import local; "
         f"local.web_dir = lambda: Path({str(web)!r}); local.main(sys.argv[1:])"
