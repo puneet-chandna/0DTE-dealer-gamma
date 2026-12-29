@@ -1,0 +1,24 @@
+{
+  "name": "odte-research",
+  "productName": "0DTE Research",
+  "version": "0.9.0",
+  "private": true,
+  "description": "Dealer gamma exposure for same-day options",
+  "homepage": "https://github.com/puneet-chandna/0DTE-dealer-gamma",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": "Puneet Chandna and Gunjana Sahoo",
+  "main": "src/main.js",
+  "desktopName": "0dte-research.desktop",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test src/*.test.js",
+    "pack": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  }
+}

@@ -1,0 +1,173 @@
+# Builds the installable app when a version tag is pushed, and leaves it as a draft release to check.
+# Runs on GitHub's own runners, which are free for public repositories.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  # The rest build everything without making a release.
+  workflow_dispatch:
+  pull_request:
+    paths: [desktop/**, .github/workflows/release.yml, backend/app/local.py, backend/requirements-app.txt, backend/constraints.txt]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Check that every part has the same version
+        id: version
+        run: |
+          set -euo pipefail
+          app=$(sed -n 's/^APP_VERSION = "\(.*\)"$/\1/p' backend/app/version.py)
+          desktop=$(jq -r .version desktop/package.json)
+          [ "$app" = "$desktop" ] || { echo "::error::backend/app/version.py says $app and desktop/package.json says $desktop"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$app" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but the app is $app"; exit 1
+          fi
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "1.3.7" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the page
+        working-directory: frontend
+        run: bun install --frozen-lockfile && bun run build:app
+      - name: Build the package
+        run: uv build --wheel --out-dir dist backend && cp backend/constraints.txt dist/
+      - name: Start it from a clean install
+        run: |
+          set -euo pipefail
+          uv tool install --python 3.12 --constraints dist/constraints.txt dist/*.whl
+          odte --no-open --data-dir "$RUNNER_TEMP/data" > odte.log 2>&1 &
+          timeout 90 sh -c 'until grep -q "Ready at" odte.log; do sleep 1; done' || { cat odte.log; exit 1; }
+          curl -fsS http://127.0.0.1:8733/dashboard/ | grep -q "0DTE Research"
+          curl -fsS http://127.0.0.1:8733/health
+      - uses: actions/upload-artifact@v4
+        with: { name: package, path: "dist/*.*", if-no-files-found: error, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: page, path: frontend/out, if-no-files-found: error, retention-days: 1 }
+
+  desktop:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu, so the app also runs on newer systems.
+          - { os: ubuntu-22.04, arch: x64 }
+          - { os: ubuntu-22.04-arm, arch: arm64 }
+          - { os: macos-14, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      # Without these the Mac app still builds, but macOS asks people to allow it by hand.
+      CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+      CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: page, path: frontend/out }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - uses: astral-sh/setup-uv@v6
+      - name: Bundle the server
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          uv venv --python 3.12 build/venv
+          VIRTUAL_ENV="$PWD/build/venv" uv pip install -r ../backend/requirements-app.txt -c ../backend/constraints.txt pyinstaller==6.16.0
+          build/venv/bin/pyinstaller --noconfirm --distpath build --workpath build/work server.spec
+          build/server/odte-server --no-open --data-dir "$RUNNER_TEMP/data" > server.log 2>&1 &
+          for _ in $(seq 90); do grep -q "Ready at" server.log && break; sleep 1; done
+          cat server.log
+          curl -fsS http://127.0.0.1:8733/dashboard/ | grep -q "0DTE Research"
+          curl -fsS "http://127.0.0.1:8733/api/analytics/vectorbt-backtest?symbol=SPX&start_date=2026-01-05&end_date=2026-01-05&demo=true" > /dev/null
+          kill %1
+      - name: Build the app
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          signing=()
+          if [ "$RUNNER_OS" = macOS ]; then
+            if [ -n "${CSC_LINK:-}" ]; then signing=(-c.extraMetadata.signed=true); else signing=(-c.mac.identity=- -c.mac.notarize=false); fi
+          fi
+          npm run pack -- --${{ matrix.arch }} ${signing[@]+"${signing[@]}"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ runner.os }}-${{ matrix.arch }}
+          path: |
+            desktop/dist/*.deb
+            desktop/dist/*.AppImage
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.blockmap
+            desktop/dist/latest*.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [package, desktop]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+      VERSION: ${{ needs.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: false }
+      - name: Gather the files
+        run: |
+          set -euo pipefail
+          mkdir out
+          rm -rf files/page
+          # Both Mac builds write latest-mac.yml. Keep one that lists the files of both.
+          if [ -f files/desktop-macOS-x64/latest-mac.yml ] && [ -f files/desktop-macOS-arm64/latest-mac.yml ]; then
+            yq eval-all 'select(fi == 0) *+ {"files": (select(fi == 1).files)} | select(fi == 0)' \
+              files/desktop-macOS-x64/latest-mac.yml files/desktop-macOS-arm64/latest-mac.yml > out/latest-mac.yml
+            rm files/desktop-macOS-*/latest-mac.yml
+          fi
+          find files -type f -exec mv -n -t out {} +
+      - name: Make the apt source
+        if: env.APT_SIGNING_KEY != ''
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq apt-utils
+          printf '%s' "$APT_SIGNING_KEY" | gpg --batch --import
+          key=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+          mkdir apt && ln out/*.deb apt/
+          scripts/apt_source.sh "$PWD/apt" "$key"
+          mv apt/InRelease apt/Packages apt/Packages.gz apt/0dte-research.asc out/
+      - name: Make a draft release
+        run: |
+          set -euo pipefail
+          (cd out && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "0DTE Research $VERSION"

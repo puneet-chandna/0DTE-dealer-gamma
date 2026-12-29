@@ -1,0 +1,29 @@
+appId: io.github.puneet-chandna.odte-research
+productName: 0DTE Research
+directories: { output: dist, buildResources: icon }
+electronLanguages: [en-US]
+files: [src/**, "!src/*.test.js", icon/icon.png, package.json]
+# The server bundled by server.spec. The page is inside it.
+extraResources:
+  - { from: build/server, to: server }
+  - { from: ../LICENSE, to: LICENSE }
+  - { from: ../NOTICE, to: NOTICE }
+publish: { provider: github, owner: puneet-chandna, repo: 0DTE-dealer-gamma }
+artifactName: 0dte-research-${version}-${os}-${arch}.${ext}
+linux:
+  target: [deb, AppImage]
+  icon: icon.png
+  category: Office
+  synopsis: Dealer gamma exposure for same-day options
+  executableName: 0dte-research
+  syncDesktopName: true
+  maintainer: Puneet Chandna and Gunjana Sahoo <noreply@github.com>
+deb:
+  packageName: 0dte-research
+mac:
+  target: [dmg, zip]
+  category: public.app-category.finance
+  icon: icon.png
+  hardenedRuntime: true
+  entitlements: icon/entitlements.mac.plist
+  entitlementsInherit: icon/entitlements.mac.plist

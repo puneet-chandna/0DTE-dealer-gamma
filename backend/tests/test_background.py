@@ -467,8 +467,8 @@ class TestStartBackgroundTasks:
                 with patch("app.services.background.periodic_spot_refresh", new_callable=AsyncMock):
                     with patch("app.services.background.periodic_historical_capture", new_callable=AsyncMock):
                         await start_background_tasks()
-                        # Should have created 3 tasks (GEX + Spot + Historical capture)
-                        assert len(background._background_tasks) == 3
+                        # Should have created 4 tasks (warmup + GEX + Spot + Historical capture)
+                        assert len(background._background_tasks) == 4
                         # Clean up
                         background._shutdown_event.set()
                         for task in background._background_tasks:

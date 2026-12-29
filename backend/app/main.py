@@ -6,11 +6,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.routes import analytics, data, gex
 from app.api.websocket import router as ws_router
 from app.config import get_settings
 from app.services.background import start_background_tasks, stop_background_tasks
+from app.version import APP_ID, APP_VERSION
 
 # Configure logging
 logging.basicConfig(
@@ -47,7 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(
     title="0DTE GEX API",
     description="Near-real-time (5s poll, provider-delayed) Dealer Gamma Exposure Analysis for 0DTE Options",
-    version="1.0.0",
+    version=APP_VERSION,
     lifespan=lifespan,
     docs_url="/docs" if settings.is_development else None,
     redoc_url="/redoc" if settings.is_development else None,
@@ -67,16 +70,6 @@ app.include_router(gex.router, prefix="/api/gex", tags=["GEX"])
 app.include_router(analytics.router, prefix="/api/analytics", tags=["Analytics"])
 app.include_router(data.router, prefix="/api/data", tags=["Data"])
 app.include_router(ws_router, prefix="/ws", tags=["WebSocket"])
-
-
-@app.get("/")
-async def root() -> dict[str, str]:
-    """Root endpoint with API information."""
-    return {
-        "message": "0DTE GEX API",
-        "docs": "/docs",
-        "version": "1.0.0",
-    }
 
 
 @app.get("/health")
@@ -106,6 +99,8 @@ async def health_check() -> dict:
         cache_status = "not_initialized"
 
     return {
+        "app": APP_ID,
+        "version": app.version,
         "status": "healthy",
         "environment": settings.environment,
         "timestamp": now.isoformat(),
@@ -115,6 +110,23 @@ async def health_check() -> dict:
             "cache": cache_status,
         },
     }
+
+
+if settings.web_dir:
+    # One server on this computer for the page and its data. Refusing other host names stops a
+    # website from reaching it by pointing its own domain at 127.0.0.1.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")
+else:
+
+    @app.get("/")
+    async def root() -> dict[str, str]:
+        """Root endpoint with API information."""
+        return {
+            "message": "0DTE GEX API",
+            "docs": "/docs",
+            "version": app.version,
+        }
 
 
 if __name__ == "__main__":

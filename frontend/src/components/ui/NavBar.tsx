@@ -10,7 +10,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { ProviderSelector } from './ProviderSelector';
 
 function NavBarComponent() {
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/(.)\/$/, '$1'); // The installable app's addresses end in a slash.
   const refresh = useRefresh();
   const show = useOverlayStore((state) => state.show);
   const { demoModeEnabled, toggleDemoMode, autoRefreshEnabled, refreshInterval, setAutoRefresh } = useUIStore();

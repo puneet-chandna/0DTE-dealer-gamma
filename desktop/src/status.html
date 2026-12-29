@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>0DTE Research</title>
+<style>
+  body { margin: 0; height: 100vh; display: grid; place-content: center; gap: 12px; background: #141414; color: #ecece8; font: 15px/1.5 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 18px; font-weight: 500; }
+  p { margin: 0; color: #a5a59f; }
+  pre { max-width: 80ch; max-height: 40vh; margin: 0; overflow: auto; white-space: pre-wrap; color: #a5a59f; font-size: 13px; }
+  a { justify-self: start; padding: 6px 12px; border-radius: 4px; background: #ecece8; color: #141414; text-decoration: none; }
+  a:focus-visible { outline: 2px solid #f8c63d; outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+<h1 id="title">Starting the data server</h1>
+<p id="note">The first start can take a minute.</p>
+<pre id="problem" hidden></pre>
+<a id="retry" href="odte:retry" hidden>Try again</a>
+<script>
+  const problem = new URLSearchParams(location.search).get('problem');
+  if (problem) {
+    document.getElementById('title').textContent = '0DTE Research could not start';
+    document.getElementById('note').hidden = true;
+    document.getElementById('problem').textContent = problem;
+    for (const id of ['problem', 'retry']) document.getElementById(id).hidden = false;
+  }
+</script>
+</html>

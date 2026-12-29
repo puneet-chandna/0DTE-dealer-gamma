@@ -204,6 +204,10 @@ jobs:
           set -euo pipefail
           bun run test:run
 
+      - name: Run desktop app tests
+        working-directory: desktop
+        run: npm test
+
       - name: Upload frontend coverage artifacts
         if: always()
         continue-on-error: true # Optional reports must not replace the test result when storage is full.
