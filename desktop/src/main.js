@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, nativeTheme, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startServer, watchShared } = require('./server');
@@ -138,6 +138,7 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     void server.stop().then(() => app.quit());
   });
+  nativeTheme.themeSource = 'dark'; // The title bar matches the page, which is always dark.
   void app.whenReady().then(() => {
     buildMenu();
     createWindow();
