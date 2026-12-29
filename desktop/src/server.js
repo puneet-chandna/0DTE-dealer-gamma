@@ -2,7 +2,7 @@
 
 const { spawn } = require('node:child_process');
 
-const APP_ID = '0dte-research';
+const APP_ID = 'rehedge';
 const READY = /(?:Ready|Already running) at (http:\/\/127\.0\.0\.1:\d+)/;
 
 /**

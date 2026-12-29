@@ -1,6 +1,6 @@
 """Run the whole app on this computer: one server for the page and its data.
 
-The `odte` command and the desktop app both start here.
+The `rehedge` command and the desktop app both start here.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from app.version import APP_ID, APP_VERSION
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8733
-LOG_NAME = "odte.log"
+LOG_NAME = "rehedge.log"
 DATABASE_NAME = "captures.db"
 LOCK_NAME = "server.lock"
 ADDRESS_NAME = "server.address"
@@ -164,7 +164,7 @@ def stop_with_parent(server) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        prog="odte", description="0DTE Research: dealer gamma for same-day options."
+        prog="rehedge", description="Rehedge: dealer gamma for same-day options."
     )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="default: %(default)s")
     parser.add_argument("--no-open", action="store_true", help="do not open the browser")
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     first = "" if (data_dir / DATABASE_NAME).exists() else ". The first start can take a minute"
-    print(f"Starting 0DTE Research{first}", flush=True)
+    print(f"Starting Rehedge{first}", flush=True)
     configure(data_dir)
     migrate()
 

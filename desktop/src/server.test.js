@@ -42,7 +42,7 @@ test('reports a missing program', async () => {
 });
 
 test('notices when a shared server closes, and not before', async () => {
-  let answer = '{"app":"0dte-research"}';
+  let answer = '{"app":"rehedge"}';
   const shared = http.createServer((_request, reply) => reply.end(answer));
   await new Promise((resolve) => shared.listen(0, '127.0.0.1', resolve));
   let gone = 0;

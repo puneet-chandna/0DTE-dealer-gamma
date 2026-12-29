@@ -51,9 +51,9 @@ jobs:
         run: |
           set -euo pipefail
           uv tool install --python 3.12 --constraints dist/constraints.txt dist/*.whl
-          odte --no-open --data-dir "$RUNNER_TEMP/data" > odte.log 2>&1 &
-          timeout 90 sh -c 'until grep -q "Ready at" odte.log; do sleep 1; done' || { cat odte.log; exit 1; }
-          curl -fsS http://127.0.0.1:8733/dashboard/ | grep -q "0DTE Research"
+          rehedge --no-open --data-dir "$RUNNER_TEMP/data" > rehedge.log 2>&1 &
+          timeout 90 sh -c 'until grep -q "Ready at" rehedge.log; do sleep 1; done' || { cat rehedge.log; exit 1; }
+          curl -fsS http://127.0.0.1:8733/dashboard/ | grep -q "Rehedge"
           curl -fsS http://127.0.0.1:8733/health
       - uses: actions/upload-artifact@v4
         with: { name: package, path: "dist/*.*", if-no-files-found: error, retention-days: 7 }
@@ -95,10 +95,10 @@ jobs:
           uv venv --python 3.12 build/venv
           VIRTUAL_ENV="$PWD/build/venv" uv pip install -r ../backend/requirements-app.txt -c ../backend/constraints.txt pyinstaller==6.16.0
           build/venv/bin/pyinstaller --noconfirm --distpath build --workpath build/work server.spec
-          build/server/odte-server --no-open --data-dir "$RUNNER_TEMP/data" > server.log 2>&1 &
+          build/server/rehedge-server --no-open --data-dir "$RUNNER_TEMP/data" > server.log 2>&1 &
           for _ in $(seq 90); do grep -q "Ready at" server.log && break; sleep 1; done
           cat server.log
-          curl -fsS http://127.0.0.1:8733/dashboard/ | grep -q "0DTE Research"
+          curl -fsS http://127.0.0.1:8733/dashboard/ | grep -q "Rehedge"
           curl -fsS "http://127.0.0.1:8733/api/analytics/vectorbt-backtest?symbol=SPX&start_date=2026-01-05&end_date=2026-01-05&demo=true" > /dev/null
           kill %1
       - name: Build the app
@@ -128,11 +128,11 @@ jobs:
           app=$(echo dist/mac*/*.app)
           # electron-builder leaves pull requests unsigned once there is a certificate.
           if [ -z "$CSC_LINK" ] || [ "$GITHUB_EVENT_NAME" != pull_request ]; then codesign --verify --deep --strict "$app"; fi
-          address="$HOME/Library/Application Support/0dte-research/server.address"
-          "$app/Contents/MacOS/0DTE Research" > app.log 2>&1 &
+          address="$HOME/Library/Application Support/rehedge/server.address"
+          "$app/Contents/MacOS/Rehedge" > app.log 2>&1 &
           for _ in $(seq 120); do [ -s "$address" ] && break; sleep 1; done
           cat app.log
-          curl -fsS "$(cat "$address")/dashboard/" | grep "0DTE Research" > /dev/null
+          curl -fsS "$(cat "$address")/dashboard/" | grep "Rehedge" > /dev/null
           sleep 10
           screencapture -x window.png
           kill %1
@@ -191,9 +191,9 @@ jobs:
           key=$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
           mkdir apt && ln out/*.deb apt/
           scripts/apt_source.sh "$PWD/apt" "$key"
-          mv apt/InRelease apt/Packages apt/Packages.gz apt/0dte-research.asc out/
+          mv apt/InRelease apt/Packages apt/Packages.gz apt/rehedge.asc out/
       - name: Make a draft release
         run: |
           set -euo pipefail
           (cd out && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
-          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "0DTE Research $VERSION"
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Rehedge $VERSION"

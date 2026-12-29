@@ -19,7 +19,7 @@ function NavBarComponent() {
 
   return <header className="topbar">
     <a className="btn primary sr-only focus:not-sr-only" href="#research-content">Skip to content</a>
-    <Link href="/dashboard" className="brand">0DTE Research</Link>
+    <Link href="/dashboard" className="brand">Rehedge</Link>
     <nav className="tabs" aria-label="Pages">
       {PAGES.map(({ href, label }) => <Link key={href} href={href} className="tab" aria-current={pathname === href ? 'page' : undefined}>{label}</Link>)}
     </nav>

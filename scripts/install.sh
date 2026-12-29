@@ -1,12 +1,12 @@
 #!/bin/sh
-# Installs 0DTE Research on Linux or macOS.
-#   curl -fsSL https://raw.githubusercontent.com/puneet-chandna/0DTE-dealer-gamma/main/scripts/install.sh | sh
-#   ... | sh -s -- --desktop     the desktop app instead of the `odte` command
-# Run it again to update. ODTE_VERSION=1.2.3 picks a version.
+# Installs Rehedge on Linux or macOS.
+#   curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | sh
+#   ... | sh -s -- --desktop     the desktop app instead of the `rehedge` command
+# Run it again to update. REHEDGE_VERSION=1.2.3 picks a version.
 set -eu
 
-REPO=https://github.com/puneet-chandna/0DTE-dealer-gamma
-RELEASES=${ODTE_RELEASES:-$REPO/releases}
+REPO=https://github.com/puneet-chandna/rehedge
+RELEASES=${REHEDGE_RELEASES:-$REPO/releases}
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
@@ -36,43 +36,43 @@ install_command() {
     curl -fsSL https://astral.sh/uv/install.sh | sh
     PATH="$HOME/.local/bin:$PATH"
   fi
-  fetch "odte_research-$version-py3-none-any.whl"
+  fetch "rehedge-$version-py3-none-any.whl"
   fetch constraints.txt # The library versions this release was tested with.
-  uv tool install --force --python 3.12 --constraints "$work/constraints.txt" "$work/odte_research-$version-py3-none-any.whl"
+  uv tool install --force --python 3.12 --constraints "$work/constraints.txt" "$work/rehedge-$version-py3-none-any.whl"
   say ""
-  say "Installed. Start it with: odte"
-  command -v odte >/dev/null 2>&1 || say "If odte is not found, run 'uv tool update-shell' and open a new terminal."
+  say "Installed. Start it with: rehedge"
+  command -v rehedge >/dev/null 2>&1 || say "If rehedge is not found, run 'uv tool update-shell' and open a new terminal."
 }
 
 install_debian() {
   if [ "$(id -u)" = 0 ]; then root=; else need sudo; root=sudo; fi
-  package="0dte-research-$version-linux-$1.deb"
+  package="rehedge-$version-linux-$1.deb"
   fetch "$package"
-  if curl -fsSL -o "$work/key.asc" "$files/0dte-research.asc" 2>/dev/null; then
+  if curl -fsSL -o "$work/key.asc" "$files/rehedge.asc" 2>/dev/null; then
     say "Adding the update source, so 'sudo apt upgrade' keeps the app current"
-    $root install -D -m 644 "$work/key.asc" /etc/apt/keyrings/0dte-research.asc
-    printf 'Types: deb\nURIs: %s/latest/download/\nSuites: /\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/0dte-research.asc\n' "$RELEASES" "$1" > "$work/source"
-    $root install -m 644 "$work/source" /etc/apt/sources.list.d/0dte-research.sources
+    $root install -D -m 644 "$work/key.asc" /etc/apt/keyrings/rehedge.asc
+    printf 'Types: deb\nURIs: %s/latest/download/\nSuites: /\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/rehedge.asc\n' "$RELEASES" "$1" > "$work/source"
+    $root install -m 644 "$work/source" /etc/apt/sources.list.d/rehedge.sources
   fi
   chmod 755 "$work"
   $root apt-get install -y "$work/$package"
 }
 
 install_appimage() {
-  fetch "0dte-research-$version-linux-$1.AppImage"
+  fetch "rehedge-$version-linux-$1.AppImage"
   bin="$HOME/.local/bin"
   menu="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
   mkdir -p "$bin" "$menu"
-  install -m 755 "$work/0dte-research-$version-linux-$1.AppImage" "$bin/0dte-research.AppImage"
-  printf '[Desktop Entry]\nType=Application\nName=0DTE Research\nExec="%s/0dte-research.AppImage"\nCategories=Office;Finance;\n' "$bin" > "$menu/0dte-research.desktop"
+  install -m 755 "$work/rehedge-$version-linux-$1.AppImage" "$bin/rehedge.AppImage"
+  printf '[Desktop Entry]\nType=Application\nName=Rehedge\nExec="%s/rehedge.AppImage"\nCategories=Office;Finance;\n' "$bin" > "$menu/rehedge.desktop"
 }
 
 install_mac() {
-  fetch "0dte-research-$version-mac-$1.zip"
-  ditto -x -k "$work/0dte-research-$version-mac-$1.zip" "$work/app"
+  fetch "rehedge-$version-mac-$1.zip"
+  ditto -x -k "$work/rehedge-$version-mac-$1.zip" "$work/app"
   if [ -w /Applications ]; then target=/Applications; else target="$HOME/Applications"; mkdir -p "$target"; fi
-  rm -rf "$target/0DTE Research.app"
-  mv "$work/app/0DTE Research.app" "$target/"
+  rm -rf "$target/Rehedge.app"
+  mv "$work/app/Rehedge.app" "$target/"
 }
 
 install_desktop() {
@@ -84,7 +84,7 @@ install_desktop() {
     Darwin-x86_64) install_mac x64 ;;
     *) fail "There is no desktop app for $system on $machine. Run this without --desktop to use it in a browser." ;;
   esac
-  say "Installed. Open 0DTE Research from your applications."
+  say "Installed. Open Rehedge from your applications."
 }
 
 # Everything runs from here, so a download that is cut short does nothing.
@@ -98,7 +98,7 @@ main() {
       *) fail "Unknown option $option. The only option is --desktop." ;;
     esac
   done
-  version=${ODTE_VERSION:-$(latest_version)}
+  version=${REHEDGE_VERSION:-$(latest_version)}
   files="$RELEASES/download/v$version"
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT

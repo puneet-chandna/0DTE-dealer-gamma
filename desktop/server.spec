@@ -32,5 +32,5 @@ analysis = Analysis(
     module_collection_mode={name: "py" for name in ON_DISK},
 )
 bundle = PYZ(analysis.pure)
-program = EXE(bundle, analysis.scripts, exclude_binaries=True, name="odte-server", console=True)
+program = EXE(bundle, analysis.scripts, exclude_binaries=True, name="rehedge-server", console=True)
 COLLECT(program, analysis.binaries, analysis.datas, name="server")

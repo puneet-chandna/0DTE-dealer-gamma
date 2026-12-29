@@ -6,11 +6,11 @@ const path = require('node:path');
 const { startServer, watchShared } = require('./server');
 const { fitWindow } = require('./windowState');
 
-const SOURCE = 'https://github.com/puneet-chandna/0DTE-dealer-gamma';
+const SOURCE = 'https://github.com/puneet-chandna/rehedge';
 const STATE_FILE = () => path.join(app.getPath('userData'), 'window.json');
 const PROGRAM = path.join(
   app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'build'),
-  'server', process.platform === 'win32' ? 'odte-server.exe' : 'odte-server',
+  'server', process.platform === 'win32' ? 'rehedge-server.exe' : 'rehedge-server',
 );
 
 let window = null;
@@ -55,7 +55,7 @@ async function connect({ restarted = false } = {}) {
   try {
     const ready = await server.ready;
     address = ready.address;
-    // The page came from a copy started with `odte`. When that one closes, start our own.
+    // The page came from a copy started with `rehedge`. When that one closes, start our own.
     if (ready.shared) stopWatching = watchShared(address, () => { if (!quitting) void connect(); });
   } catch (error) {
     connecting = false;
@@ -75,7 +75,7 @@ function guardNavigation(contents) {
   contents.on('will-navigate', (event, url) => {
     if (address && new URL(url).origin === address) return;
     event.preventDefault();
-    if (url === 'odte:retry') void connect();
+    if (url === 'rehedge:retry') void connect();
     else if (url.startsWith('https://')) void shell.openExternal(url);
   });
   // A reload can find that server gone before the watch does.

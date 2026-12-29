@@ -1,14 +1,14 @@
 {
-  "name": "odte-research",
-  "productName": "0DTE Research",
+  "name": "rehedge",
+  "productName": "Rehedge",
   "version": "0.9.0",
   "private": true,
   "description": "Dealer gamma exposure for same-day options",
-  "homepage": "https://github.com/puneet-chandna/0DTE-dealer-gamma",
+  "homepage": "https://github.com/puneet-chandna/rehedge",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "Puneet Chandna and Gunjana Sahoo",
   "main": "src/main.js",
-  "desktopName": "0dte-research.desktop",
+  "desktopName": "rehedge.desktop",
   "scripts": {
     "start": "electron .",
     "test": "node --test src/*.test.js",

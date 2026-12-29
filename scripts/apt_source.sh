@@ -8,8 +8,8 @@ cd "$1"
 apt-ftparchive packages . | sed 's#^Filename: \./#Filename: #' > Packages
 gzip -9 -k -f -n Packages
 rm -f Release InRelease
-apt-ftparchive -o APT::FTPArchive::Release::Origin="0DTE Research" -o APT::FTPArchive::Release::Label="0DTE Research" release . > "$1.release"
+apt-ftparchive -o APT::FTPArchive::Release::Origin="Rehedge" -o APT::FTPArchive::Release::Label="Rehedge" release . > "$1.release"
 mv "$1.release" Release
 gpg --batch --yes --local-user "$2" --clearsign -o InRelease Release
-gpg --batch --yes --armor --export "$2" > 0dte-research.asc
+gpg --batch --yes --armor --export "$2" > rehedge.asc
 rm Release

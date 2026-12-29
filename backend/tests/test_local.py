@@ -28,9 +28,9 @@ def _get(address: str, host: str | None = None) -> tuple[int, str]:
 @pytest.mark.parametrize(
     ("platform", "expected"),
     [
-        ("linux", ".local/share/0dte-research"),
-        ("darwin", "Library/Application Support/0dte-research"),
-        ("win32", "AppData/Local/0dte-research"),
+        ("linux", ".local/share/rehedge"),
+        ("darwin", "Library/Application Support/rehedge"),
+        ("win32", "AppData/Local/rehedge"),
     ],
 )
 def test_data_folder_follows_the_system(monkeypatch, tmp_path, platform, expected):

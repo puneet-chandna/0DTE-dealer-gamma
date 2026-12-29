@@ -22,8 +22,8 @@ uv pip compile --universal --no-annotate --python-version 3.12 requirements-app.
 apt only accepts signed sources, so this needs a signing key once. Without it, the `.deb` still installs but does not update through apt.
 
 ```bash
-gpg --quick-generate-key "0DTE Research releases" ed25519 sign never
-gpg --armor --export-secret-keys "0DTE Research releases" | gh secret set APT_SIGNING_KEY
+gpg --quick-generate-key "Rehedge releases" ed25519 sign never
+gpg --armor --export-secret-keys "Rehedge releases" | gh secret set APT_SIGNING_KEY
 ```
 
 Leave the passphrase empty, because the workflow cannot type one. Keep a private backup of the key: if it is lost, everyone has to install again to get updates.

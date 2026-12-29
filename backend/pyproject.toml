@@ -3,17 +3,17 @@ requires = ["hatchling==1.27.0", "hatch-requirements-txt==0.4.1"]
 build-backend = "hatchling.build"
 
 [project]
-name = "odte-research"
-description = "0DTE Research: dealer gamma exposure for same-day options"
+name = "rehedge"
+description = "Rehedge: dealer gamma exposure for same-day options"
 requires-python = ">=3.12,<3.14"
 license = "PolyForm-Noncommercial-1.0.0"
 dynamic = ["version", "dependencies"]
 
 [project.urls]
-Source = "https://github.com/puneet-chandna/0DTE-dealer-gamma"
+Source = "https://github.com/puneet-chandna/rehedge"
 
 [project.scripts]
-odte = "app.local:main"
+rehedge = "app.local:main"
 
 [tool.hatch.version]
 path = "app/version.py"

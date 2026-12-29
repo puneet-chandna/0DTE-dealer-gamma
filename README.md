@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="assets/0dte-poster-brutalist.svg" alt="0DTE Dealer GEX Monitor: illustrative gamma exposure chart" width="900" />
+  <img src="assets/0dte-poster-brutalist.svg" alt="Rehedge, a dealer GEX monitor: illustrative gamma exposure chart" width="900" />
 </p>
 
-# 0DTE Dealer Gamma Exposure (GEX) Monitor
+# Rehedge
+
+A dealer gamma exposure (GEX) monitor. **Rehedge was called 0DTE-dealer-gamma until December 2026.** Old links to this repository lead here.
 
 <p align="center">
   <strong>Read the options landscape. Explore the session.</strong><br />
@@ -81,24 +83,24 @@ These work from version 0.9.0 on. Everything runs on your own computer, and capt
 **Desktop app**, for Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/puneet-chandna/0DTE-dealer-gamma/main/scripts/install.sh | sh -s -- --desktop
+curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | sh -s -- --desktop
 ```
 
-On Ubuntu and Debian, releases signed for apt then update with the rest of the system through `sudo apt update && sudo apt upgrade`. The installer says when it adds that update source; if it does not, run it again to update. You can also download it from the [releases page](https://github.com/puneet-chandna/0DTE-dealer-gamma/releases).
+On Ubuntu and Debian, releases signed for apt then update with the rest of the system through `sudo apt update && sudo apt upgrade`. The installer says when it adds that update source; if it does not, run it again to update. You can also download it from the [releases page](https://github.com/puneet-chandna/rehedge/releases).
 
-**In your browser**, on any system. This installs the `odte` command, which starts the app and opens it:
+**In your browser**, on any system. This installs the `rehedge` command, which starts the app and opens it:
 
 ```bash
 # Linux and macOS
-curl -fsSL https://raw.githubusercontent.com/puneet-chandna/0DTE-dealer-gamma/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | sh
 ```
 
 ```powershell
 # Windows
-irm https://raw.githubusercontent.com/puneet-chandna/0DTE-dealer-gamma/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.ps1 | iex
 ```
 
-Run the same command again to update. To use Tradier, put `TRADIER_API_KEY=...` in a file named `.env` in the data folder that `odte` prints when it starts, then start it again.
+Run the same command again to update. To use Tradier, put `TRADIER_API_KEY=...` in a file named `.env` in the data folder that `rehedge` prints when it starts, then start it again.
 
 ---
 
@@ -117,8 +119,8 @@ not provide, including when started from Git Bash.
 ### 1. Clone
 
 ```bash
-git clone https://github.com/puneet-chandna/0DTE-dealer-gamma.git
-cd 0DTE-dealer-gamma
+git clone https://github.com/puneet-chandna/rehedge.git
+cd rehedge
 ```
 
 ### 2. Install and configure
