@@ -26,6 +26,7 @@ from app.core.base_provider import optional_market_number
 from app.core.demo_data import get_demo_data_service
 from app.core.provenance import data_provenance, source_timestamp
 from app.core.provider_registry import ProviderUnavailableError
+from app.core.quote_volatility import IMPLIED_VOL_METHOD
 from app.models.schemas import (
     AnalyticsResult,
     BacktestResult,
@@ -356,10 +357,9 @@ async def get_iv_surface(
             symbol=symbol,
             prefer_replay=demo,
         )
-        if persisted_surface is not None:
-            return persisted_surface
-
         if demo:
+            if persisted_surface is not None:
+                return persisted_surface
             anchor_snapshot = await get_historical_data_service().get_latest_snapshot(
                 provider=active_provider,
                 symbol=symbol,
@@ -369,20 +369,26 @@ async def get_iv_surface(
                 anchor_snapshot=anchor_snapshot,
             )
 
-        data_client = get_data_client(active_provider)
-
+        # A saved capture may be hours old, so it only stands in when the provider cannot answer.
         try:
+            data_client = get_data_client(active_provider)
             options_df, spot_price = await get_cache().fetch_gex_chain(data_client, symbol)
         except ProviderUnavailableError:
+            if persisted_surface is not None:
+                return persisted_surface
             raise
         except Exception as exc:
             logger.warning("IV options fetch failed via %s", active_provider)
+            if persisted_surface is not None:
+                return persisted_surface
             raise HTTPException(
                 status_code=502, detail="The selected provider could not supply IV options data."
             ) from exc
 
         spot_price = optional_market_number(spot_price)
         if options_df.empty or spot_price is None or spot_price <= 0:
+            if persisted_surface is not None:
+                return persisted_surface
             raise HTTPException(
                 status_code=502, detail="The selected provider returned no usable options or spot price."
             )
@@ -402,9 +408,15 @@ async def get_iv_surface(
             options_df["mid"] = (options_df["bid"] + options_df["ask"]) / 2
 
         # Compute IV surface
-        surface_df = VolLibBridge.calculate_iv_surface(options_df, spot_price, r=rate)
+        chain_metadata = options_df.attrs.get("source_metadata", {})
+        if chain_metadata.get("implied_vol_method") == IMPLIED_VOL_METHOD:
+            surface_df = VolLibBridge.surface_from_chain(options_df, spot_price)
+        else:
+            surface_df = VolLibBridge.calculate_iv_surface(options_df, spot_price, r=rate)
 
         if surface_df.empty:
+            if persisted_surface is not None:
+                return persisted_surface
             raise HTTPException(status_code=502, detail="No usable IV observations were available.")
 
         # Compute skew
@@ -470,17 +482,18 @@ async def get_technical_indicators(
                 status_code=400, detail="Unsupported indicators; choose ATR, RSI or BBANDS."
             )
 
-        persisted_indicators = await get_historical_data_service().get_technical_indicators(
-            provider=active_provider,
-            symbol=symbol,
-            period=period,
-            interval=interval,
-            indicators=indicator_list,
-            prefer_replay=demo,
-        )
-        if persisted_indicators is not None and (
-            not demo or _technical_indicator_payload_has_values(persisted_indicators)
-        ):
+        async def load_captures() -> dict | None:
+            return await get_historical_data_service().get_technical_indicators(
+                provider=active_provider,
+                symbol=symbol,
+                period=period,
+                interval=interval,
+                indicators=indicator_list,
+                prefer_replay=demo,
+            )
+
+        persisted_indicators = await load_captures() if demo else None
+        if demo and _technical_indicator_payload_has_values(persisted_indicators):
             return persisted_indicators
 
         if demo:
@@ -528,13 +541,26 @@ async def get_technical_indicators(
                 anchor_snapshot=anchor_snapshot,
             )
 
-        hist = await asyncio.to_thread(
-            _load_yfinance_history,
-            symbol=symbol,
-            period=period,
-            interval=interval,
-        )
+        # Captures only cover the minutes this app was running, so they stand in for market bars
+        # rather than replace them.
+        try:
+            hist = await asyncio.to_thread(
+                _load_yfinance_history,
+                symbol=symbol,
+                period=period,
+                interval=interval,
+            )
+        except Exception as exc:
+            persisted_indicators = await load_captures()
+            if persisted_indicators is None:
+                raise
+            logger.warning("Price history failed (%s); using captures", type(exc).__name__)
+            hist = pd.DataFrame()
 
+        if hist.empty:
+            persisted_indicators = persisted_indicators or await load_captures()
+            if persisted_indicators is not None:
+                return persisted_indicators
         if hist.empty:
             raise HTTPException(
                 status_code=404,

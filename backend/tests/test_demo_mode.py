@@ -621,3 +621,18 @@ def test_backtest_endpoints_reject_future_dates_against_current_new_york_market_
     detail = response.json()["detail"]
     assert "2026-03-27" in detail
     assert "new york market date" in detail.lower()
+
+
+@pytest.mark.parametrize("anchor_net_gex", [4.5e9, -8.1e9])
+def test_anchored_demo_day_still_moves_around_a_large_net_gex(anchor_net_gex):
+    """A large live reading should move the synthetic day, not flatten it."""
+    from app.core.demo_data import DemoDataService
+
+    trading_date = date(2026, 3, 27)
+    base = DemoDataService._get_session("SPX", trading_date).gex_data["net_gex"]
+    anchored = DemoDataService._get_anchored_session(
+        "SPX", trading_date, 6000.0, anchor_net_gex, None, None, None
+    ).gex_data["net_gex"]
+
+    assert anchored.mean() == pytest.approx(anchor_net_gex)
+    assert anchored.std() == pytest.approx(base.std())

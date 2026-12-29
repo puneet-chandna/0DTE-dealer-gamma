@@ -955,6 +955,38 @@ async def test_historical_snapshots_exclude_hard_invalid_outlier_rows_from_non_r
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("interval", ["5s", "1h"])
+@pytest.mark.parametrize("prefer_replay", [False, True])
+async def test_history_can_leave_out_strikes(history_service, interval, prefer_replay):
+    service, _ = history_service
+    captured_at = datetime(2026, 3, 27, 10, 40, tzinfo=ET)
+    for minutes, spot_price in ((0, 6349.0), (1, 6341.2)):
+        await service.persist_capture(
+            provider="yfinance",
+            symbol="SPX",
+            snapshot=_build_snapshot(
+                captured_at + timedelta(minutes=minutes), spot_price=spot_price
+            ),
+            options_df=_build_options_df(),
+            force_raw_capture=True,
+        )
+
+    request = {
+        "provider": "yfinance",
+        "symbol": "SPX",
+        "start_date": date(2026, 3, 27),
+        "end_date": date(2026, 3, 27),
+        "interval": interval,
+        "prefer_replay": prefer_replay,
+    }
+    full = await service.get_historical_snapshots(**request)
+    totals = await service.get_historical_snapshots(**request, include_strikes=False)
+
+    assert full and all(snapshot.gex_by_strike for snapshot in full)
+    assert totals == [snapshot.model_copy(update={"gex_by_strike": {}}) for snapshot in full]
+
+
+@pytest.mark.asyncio
 async def test_demo_historical_falls_back_to_synthetic_when_no_persisted_snapshots_exist(
     history_service,
 ):

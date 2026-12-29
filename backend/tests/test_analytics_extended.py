@@ -277,8 +277,15 @@ class TestTechnicalIndicatorsEndpoint:
         history_service = MagicMock()
         history_service.get_technical_indicators = AsyncMock(return_value=persisted_payload)
 
-        with patch(
-            "app.api.routes.analytics.get_historical_data_service", return_value=history_service
+        with (
+            patch(
+                "app.api.routes.analytics.get_historical_data_service",
+                return_value=history_service,
+            ),
+            # Saved captures are only read when the market bars are missing.
+            patch(
+                "app.api.routes.analytics._load_yfinance_history", return_value=pd.DataFrame()
+            ),
         ):
             resp = client.get(
                 "/api/analytics/technical-indicators?symbol=SPY&indicators=%20,,ATR%20,RSI,"

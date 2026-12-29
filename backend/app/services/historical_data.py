@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import raiseload, selectinload
 
 from app.core.analytics import TradingStrategy, VolatilityAnalyzer
 from app.core.base_provider import optional_market_number
@@ -352,13 +352,20 @@ class HistoricalDataService:
         end_date: date,
         interval: str = "1m",
         prefer_replay: bool = False,
+        include_strikes: bool = True,
     ) -> list[GEXSnapshot]:
-        """Return stored historical GEX snapshots for the requested range."""
+        """Return stored historical GEX snapshots for the requested range.
+
+        A day holds thousands of captures with over a hundred strikes each. Callers that only draw
+        totals should pass include_strikes=False, which leaves those rows in the database.
+        """
         records = await self._load_snapshot_records(
             provider=provider,
             symbol=symbol,
             start_date=start_date,
             end_date=end_date,
+            # Judging an old replay capture without quality metadata needs its strikes.
+            with_strikes=include_strikes or prefer_replay,
         )
         records = self._filter_historically_usable_records(records)
         if prefer_replay:
@@ -372,7 +379,9 @@ class HistoricalDataService:
                 )
             )
 
-        return self._records_to_snapshots(records, interval=interval)
+        return self._records_to_snapshots(
+            records, interval=interval, include_strikes=include_strikes
+        )
 
     async def get_summary_statistics(
         self,
@@ -556,6 +565,7 @@ class HistoricalDataService:
             symbol=symbol,
             start_date=start_date,
             end_date=end_date,
+            with_strikes=prefer_replay,
         )
         records = self._filter_historically_usable_records(records)
         if prefer_replay:
@@ -1025,6 +1035,7 @@ class HistoricalDataService:
         symbol: str,
         start_date: date,
         end_date: date,
+        with_strikes: bool = True,
     ) -> list[GEXSnapshotRecord]:
         provider_name = provider.strip().lower()
         underlying = symbol.strip().upper()
@@ -1035,7 +1046,11 @@ class HistoricalDataService:
             async with self._get_session_factory()() as session:
                 result = await session.execute(
                     select(GEXSnapshotRecord)
-                    .options(selectinload(GEXSnapshotRecord.strike_points))
+                    .options(
+                        selectinload(GEXSnapshotRecord.strike_points)
+                        if with_strikes
+                        else raiseload(GEXSnapshotRecord.strike_points)
+                    )
                     .where(
                         GEXSnapshotRecord.provider == provider_name,
                         GEXSnapshotRecord.symbol == underlying,
@@ -1511,6 +1526,9 @@ class HistoricalDataService:
             mid_price = optional_market_number(option_row.get("mid"))
             if mid_price is None or mid_price <= 0:
                 continue
+            # Without a buyer the quote is only an asking price and says nothing about volatility.
+            if optional_market_number(option_row.get("bid")) == 0:
+                continue
             implied_vol = option_row.get("implied_vol")
             if implied_vol is None or pd.isna(implied_vol):
                 continue
@@ -1564,13 +1582,17 @@ class HistoricalDataService:
         records: list[GEXSnapshotRecord],
         *,
         interval: str,
+        include_strikes: bool = True,
     ) -> list[GEXSnapshot]:
         if not records:
             return []
 
         rule = cls._get_resample_rule(interval)
         if rule is None:
-            return [cls._record_to_snapshot(record) for record in records]
+            return [
+                cls._record_to_snapshot(record, include_strikes=include_strikes)
+                for record in records
+            ]
 
         frame = pd.DataFrame(
             [
@@ -1623,7 +1645,9 @@ class HistoricalDataService:
                     gex_by_strike={
                         float(point.strike): float(point.gex_value)
                         for point in source_record.strike_points
-                    },
+                    }
+                    if include_strikes
+                    else {},
                     dominant_strike=float(row["dominant_strike"]),
                     metrics=dict(source_record.metrics or {}),
                 )
@@ -1631,7 +1655,9 @@ class HistoricalDataService:
         return snapshots
 
     @staticmethod
-    def _record_to_snapshot(record: GEXSnapshotRecord) -> GEXSnapshot:
+    def _record_to_snapshot(
+        record: GEXSnapshotRecord, *, include_strikes: bool = True
+    ) -> GEXSnapshot:
         return GEXSnapshot(
             timestamp=HistoricalDataService._normalize_timestamp(record.captured_at),
             spot_price=record.spot_price,
@@ -1641,7 +1667,9 @@ class HistoricalDataService:
             zero_gamma_level=record.zero_gamma_level,
             gex_by_strike={
                 float(point.strike): float(point.gex_value) for point in record.strike_points
-            },
+            }
+            if include_strikes
+            else {},
             dominant_strike=record.dominant_strike,
             metrics=dict(record.metrics or {}),
         )

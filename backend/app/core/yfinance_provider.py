@@ -19,6 +19,7 @@ from app.core.data_acquisition import (
     get_current_trading_date,
 )
 from app.core.provenance import source_timestamp
+from app.core.quote_volatility import IMPLIED_VOL_METHOD, volatility_from_quotes
 
 logger = logging.getLogger(__name__)
 
@@ -365,6 +366,32 @@ class YFinanceClient(DataProvider):
 
         return filtered_df
 
+    @staticmethod
+    def use_quoted_volatility(df: pd.DataFrame, spot_price: float) -> pd.DataFrame:
+        """Replace Yahoo's volatility, which mixes delayed quotes with a live index price."""
+        if df.empty:
+            return df
+
+        # Yahoo does not time its quotes. The newest trade in the chain is the closest evidence.
+        trades = pd.to_datetime(df["last_trade_at"], utc=True, errors="coerce")
+        quoted_at = trades.max()
+        if pd.isna(quoted_at):
+            return df
+        expires_at = pd.Timestamp(f"{df['expiration'].iloc[0]} 16:00", tz=ET)
+        years = (expires_at - quoted_at).total_seconds() / (365.25 * 24 * 3600)
+
+        volatility = volatility_from_quotes(df, spot_price=spot_price, years=years)
+        if volatility is None:
+            logger.warning("Kept Yahoo's own volatility: too few two-sided quotes to replace it")
+            return df
+
+        repaired = df.assign(implied_vol=volatility)
+        repaired.attrs["source_metadata"] = {
+            **df.attrs.get("source_metadata", {}),
+            "implied_vol_method": IMPLIED_VOL_METHOD,
+        }
+        return repaired
+
     async def get_options_chain_for_gex(
         self,
         underlying: str = "SPX",
@@ -394,6 +421,7 @@ class YFinanceClient(DataProvider):
 
         # Filter to 0DTE
         df = self.filter_0dte_contracts(df)
+        df = self.use_quoted_volatility(df, spot_price)
 
         # Filter strike range
         df = self.filter_strike_range(df, spot_price)

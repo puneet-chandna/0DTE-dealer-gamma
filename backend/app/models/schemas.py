@@ -374,5 +374,7 @@ class VectorBTBacktestResult(BaseModel):
     position_size: float = 1.0
     execution_delay_bars: int = 1
     bar_interval_minutes: float = 1.0
+    net_gex_low: float | None = None
+    net_gex_high: float | None = None
     strategy: str = "gex_long_underlying"
     provenance: DataProvenance | None = None

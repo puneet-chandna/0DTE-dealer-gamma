@@ -580,11 +580,9 @@ class DemoDataService:
 
         net_mean = float(gex_data["net_gex"].mean())
         eff_net = anchor_net_gex if anchor_net_gex is not None else net_mean
-        gex_data["net_gex"] = np.clip(
-            gex_data["net_gex"] + (eff_net - net_mean),
-            -3.2e9,
-            2.4e9,
-        )
+        # The base day is already bounded. Bounding it again after the shift would flatten a day
+        # anchored to a large net GEX into one constant.
+        gex_data["net_gex"] = gex_data["net_gex"] + (eff_net - net_mean)
 
         base_call_abs = np.abs(base_session.gex_data["total_call_gex"].to_numpy())
         call_mean_abs = float(base_call_abs.mean())
