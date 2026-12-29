@@ -143,6 +143,7 @@ describe('gexAPI', () => {
             start_date: '2026-01-01',
             end_date: '2026-01-29',
             interval: '1h',
+            strikes: false,
           },
         })
       );

@@ -9,8 +9,8 @@ export function useMarketStatus() {
   return useQuery<MarketStatus>({
     queryKey: queryKeys.marketStatus,
     queryFn: dataAPI.getMarketStatus,
-    refetchInterval: 1000,
-    staleTime: 0,
+    refetchInterval: 15_000,
+    staleTime: 5_000,
     retry: 2,
   });
 }

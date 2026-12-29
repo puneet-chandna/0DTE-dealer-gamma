@@ -1,53 +1,28 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from 'next/font/google';
 import './globals.css';
 import { QueryProvider } from '@/providers/QueryProvider';
-import { AppShellEffects } from '@/components/app/AppShellEffects';
+import { AppShell } from '@/components/app/AppShell';
 import { DashboardDataProvider } from '@/hooks/useDashboardData';
 
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
-  display: 'swap',
-});
+const plex = IBM_Plex_Sans({ variable: '--font-plex', subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap' });
+const plexCondensed = IBM_Plex_Sans_Condensed({ variable: '--font-plex-condensed', subsets: ['latin'], weight: ['400', '500'], display: 'swap' });
+
+const description = 'See where same-day S&P 500 options are likely to make dealers hedge, by strike and through the session.';
 
 export const metadata: Metadata = {
-  title: '0DTE Research | Options Exposure Workstation',
-  description:
-    'Desktop options research workstation for captured exposure data, implied volatility, conditional hedging models and historical simulations.',
-  keywords: [
-    '0DTE',
-    'options',
-    'gamma exposure',
-    'GEX',
-    'SPX',
-    'dealer positioning',
-    'zero gamma',
-    'volatility',
-  ],
-  authors: [{ name: '0DTE GEX Team' }],
-  openGraph: {
-    title: '0DTE Research',
-    description: 'Desktop options exposure research',
-    type: 'website',
-  },
+  title: '0DTE Research',
+  description,
+  openGraph: { title: '0DTE Research', description, type: 'website' },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${inter.variable} font-sans antialiased`}
-        suppressHydrationWarning
-      >
+    <html lang="en" className={`${plex.variable} ${plexCondensed.variable}`} suppressHydrationWarning>
+      <body className="antialiased" suppressHydrationWarning>
         <QueryProvider>
           <DashboardDataProvider>
-            <AppShellEffects />
-            {children}
+            <AppShell>{children}</AppShell>
           </DashboardDataProvider>
         </QueryProvider>
       </body>

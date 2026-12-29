@@ -10,19 +10,8 @@ const { mockUseUIStore, mockIV } = vi.hoisted(() => ({
   mockUseUIStore: vi.fn(() => ({
     selectedProvider: 'tradier',
     availableProviders: [] as DataProviderInfo[],
+    toggleDemoMode: vi.fn(),
   })),
-}));
-
-vi.mock('@/components/ui/NavBar', () => ({
-  NavBar: () => <div>NavBar</div>,
-}));
-
-vi.mock('@/components/ui', () => ({
-  Card: ({ children }: { children: ReactNode }) => <section>{children}</section>,
-  CardHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CardContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CardTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  PageShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 
 vi.mock('@/components/charts', () => ({
@@ -52,14 +41,18 @@ describe('AnalyticsPage provider gating', () => {
   beforeEach(() => { mockIV.error = null; });
   it('exposes symbol, period and interval selection to assistive technology', () => {
     render(<AnalyticsPage />);
-    for (const name of ['SPY', '1mo', '1d']) expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['SPY', '3mo', '1d']) expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
   });
   it('hides the cached spot and successful source context after an IV refetch fails', () => {
     mockIV.data.count = 10;
+    const { unmount } = render(<AnalyticsPage />);
+    expect(screen.getByText(/at 5000/)).toBeInTheDocument();
+    expect(screen.getByText('Source: Tradier')).toBeInTheDocument();
+    unmount();
     mockIV.error = new Error('Provider refused refresh');
     render(<AnalyticsPage />);
-    expect(screen.getByRole('alert')).toHaveTextContent(/IV data unavailable/i);
-    expect(screen.queryByText(/spot 5000/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Implied volatility is unavailable');
+    expect(screen.queryByText(/at 5000/)).not.toBeInTheDocument();
     expect(screen.queryByText('Source: Tradier')).not.toBeInTheDocument();
     mockIV.data.count = 0;
   });
@@ -75,6 +68,7 @@ describe('AnalyticsPage provider gating', () => {
   it('falls back safely when the persisted provider is unknown', () => {
     mockUseUIStore.mockReturnValue({
       selectedProvider: 'legacy-provider',
+      toggleDemoMode: vi.fn(),
       availableProviders: [
         {
           name: 'yfinance',
@@ -92,6 +86,6 @@ describe('AnalyticsPage provider gating', () => {
 
     render(<AnalyticsPage />);
 
-    expect(screen.getByText(/provider: yahoo finance/i)).toBeInTheDocument();
+    expect(screen.getByText('IV Surface Chart')).toBeInTheDocument();
   });
 });

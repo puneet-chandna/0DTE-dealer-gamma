@@ -525,6 +525,7 @@ describe('useDashboardData', () => {
   });
 
   it('keeps a single websocket stream alive when dashboard consumers remount under a shared provider', async () => {
+    storeState.state.autoRefreshEnabled = true;
     vi.mocked(gexAPI.getCurrentGEX).mockResolvedValue(liveCurrentGex);
     vi.mocked(gexAPI.getCurrentRegime).mockResolvedValue(liveRegime);
     vi.mocked(gexAPI.getGEXByStrikes).mockResolvedValue(liveStrikes);
@@ -558,6 +559,21 @@ describe('useDashboardData', () => {
     expect(vi.mocked(useGEXStream).mock.calls.length).toBeGreaterThanOrEqual(initialStreamCallCount);
     expect(websocketState.disconnect).not.toHaveBeenCalled();
     expect(websocketState.reconnect).not.toHaveBeenCalled();
+  });
+
+  it('stops the stream when updates are turned off and restarts it when they come back', () => {
+    storeState.state.autoRefreshEnabled = true;
+    const { rerender } = renderHook(() => useDashboardData(), { wrapper: createProviderWrapper(createQueryClient()) });
+    expect(websocketState.disconnect).not.toHaveBeenCalled();
+
+    storeState.state = { ...storeState.state, autoRefreshEnabled: false };
+    rerender();
+    expect(websocketState.disconnect).toHaveBeenCalledOnce();
+    expect(websocketState.reconnect).not.toHaveBeenCalled();
+
+    storeState.state = { ...storeState.state, autoRefreshEnabled: true };
+    rerender();
+    expect(websocketState.reconnect).toHaveBeenCalledOnce();
   });
 });
 

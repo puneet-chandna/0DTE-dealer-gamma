@@ -9,10 +9,6 @@ vi.mock('@/hooks/useProviders', () => ({
   useProviders: vi.fn(),
 }));
 
-vi.mock('@/components/ui/MarketStatusAlert', () => ({
-  MarketStatusAlert: () => <div data-testid="market-status-alert" />,
-}));
-
 const defaultUIState = {
   isSidebarOpen: true,
   alertThreshold: 1.0,

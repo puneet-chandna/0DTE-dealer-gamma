@@ -43,6 +43,16 @@ The dashboard tries to summarize that environment through gamma exposure, or GEX
 
 ## How to Read the Main Signals
 
+### The Price Ladder
+
+The dashboard is one chart with one price scale. The left side is today's price. The right side is gamma at each strike, on the same scale, so you can see which strikes price is moving through.
+
+- The yellow line is spot. The white line is zero gamma.
+- Blue strikes have positive gamma and lean against moves. Orange strikes have negative gamma and add to them.
+- Below it, the net GEX line covers the time this app has been running today.
+
+Press `Ctrl K` for every command, `1` to `4` to change page, `D` for demo data and `?` for the method and its limits.
+
 ### Net GEX
 
 Net GEX is the dashboard's big-picture reading of dealer positioning.
@@ -115,6 +125,7 @@ Gamma-based dashboards are informative, but they are still model-driven and data
 When the data provider is Yahoo Finance, these caveats apply:
 
 - **No guaranteed freshness.** Yahoo [publishes a nominal 15-minute delay for US options](https://help.yahoo.com/kb/SLN2310.html). The app records receipt times but does not certify each quote’s freshness. Open interest is daily information; its exact as-of date may be unknown. Frequent polling does not make upstream quotes newer.
+- **Volatility comes from the quotes themselves.** Because option quotes can be about 15 minutes older than the index price, pricing one against the other makes calls look expensive and puts look cheap. The app works out the index level the quotes imply from matching calls and puts, and solves one implied volatility per strike from that level.
 - **SPX via SPY ×10 proxy.** Yahoo has no SPX options, so the backend fetches SPY options and scales spot, strikes, bid, and ask by 10. These are approximations of SPX, not real SPX quotes, and all Greeks are computed locally (yfinance provides no Greeks).
 - **Open interest cadence.** OI comes from the provider; it need not change on every poll. Price and IV changes can move GEX without new positioning data.
 

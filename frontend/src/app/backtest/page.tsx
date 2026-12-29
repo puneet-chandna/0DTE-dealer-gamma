@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback, useReducer } from 'react';
-import { NavBar } from '@/components/ui/NavBar';
-import { DataContext } from '@/components/ui/DataContext';
-import { Card, CardHeader, CardContent, CardTitle, PageShell } from '@/components/ui';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChartErrorBoundary, EquityCurveChart } from '@/components/charts';
+import { DataContext } from '@/components/ui/DataContext';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { useVectorbtBacktest } from '@/hooks/useAnalyticsData';
-import { cn, formatGEX, formatMarketTimestamp, getCurrentTradingDateString, isFutureMarketDate } from '@/lib/utils';
+import { levelsInside, neverReached } from '@/lib/backtestLevels';
+import { formatGEX, formatMarketTimestamp, getCurrentTradingDateString, isFutureMarketDate } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
+import type { VectorBTBacktestResult } from '@/types';
 
 interface BacktestParams {
   start_date: string;
@@ -21,359 +22,145 @@ interface BacktestParams {
   execution_delay_bars: number;
 }
 
-interface BacktestRunState {
-  submitted: BacktestParams | null;
-  runEnabled: boolean;
+/** Each number is typed in the unit people think in, and sent in the unit the API takes. */
+const NUMBERS = [
+  { key: 'entry_threshold', label: 'Buy below ($B)', scale: 1e-9, step: 'any' },
+  { key: 'exit_threshold', label: 'Sell above ($B)', scale: 1e-9, step: 'any' },
+  { key: 'initial_cash', label: 'Starting cash ($)', scale: 1, min: 1, step: 'any' },
+  { key: 'position_size', label: 'Cash per trade (%)', scale: 100, min: 1, max: 100, step: 'any' },
+  { key: 'fees', label: 'Fee (%)', scale: 100, min: 0, max: 99, step: 'any' },
+  { key: 'slippage', label: 'Slippage (%)', scale: 100, min: 0, max: 99, step: 'any' },
+  { key: 'execution_delay_bars', label: 'Bars before a fill', scale: 1, min: 1, max: 30, step: 1 },
+] as const;
+
+/** 0.07 × 100 is 7.000000000000001 in floating point. Nobody should have to see that. */
+const clean = (value: number) => Number(value.toPrecision(12));
+const percent = (value: number) => `${(value * 100).toFixed(2)}%`.replace('-', '−');
+const ratio = (value: number | null) => (value === null ? '—' : value.toFixed(2).replace('-', '−'));
+
+function Stat({ label, value, money }: { label: string; value: string; money?: number }) {
+  return <div><dt>{label}</dt><dd style={money ? { color: money > 0 ? 'var(--gain)' : 'var(--loss)' } : undefined}>{value}</dd></div>;
 }
 
-type BacktestRunAction =
-  | { type: 'submit'; params: BacktestParams }
-  | { type: 'auto-submit-demo'; params: BacktestParams }
-  | { type: 'clear' };
-
-function formatPct(value: number): string {
-  return `${(value * 100).toFixed(2)}%`;
+function Stats({ result }: { result: VectorBTBacktestResult }) {
+  const closed = result.closed_trades ?? result.total_trades ?? 0;
+  const trade = (value: string) => (closed > 0 ? value : '—');
+  return <section className="pane" aria-label="Run statistics">
+    <dl className="stats">
+      <Stat label="Return" value={percent(result.total_return)} money={result.total_return} />
+      <Stat label="Deepest fall" value={percent(-Math.abs(result.max_drawdown))} money={-Math.abs(result.max_drawdown)} />
+      <Stat label="Trades closed, open" value={`${closed}, ${result.open_trades ?? 0}`} />
+      <Stat label="Win rate" value={trade(percent(result.win_rate))} />
+      <Stat label="Won, lost" value={trade(`${result.winning_trades}, ${result.losing_trades}`)} />
+      <Stat label="Best trade" value={trade(percent(result.best_trade))} money={closed > 0 ? result.best_trade : 0} />
+      <Stat label="Worst trade" value={trade(percent(result.worst_trade))} money={closed > 0 ? result.worst_trade : 0} />
+      <Stat label="Average hold" value={trade(`${result.avg_trade_duration_minutes.toFixed(0)}m`)} />
+      <Stat label="Profit factor" value={trade(ratio(result.profit_factor))} />
+      <Stat label="Sharpe" value={ratio(result.sharpe_ratio)} />
+      <Stat label="Sortino" value={ratio(result.sortino_ratio)} />
+      <Stat label="Calmar" value={ratio(result.calmar_ratio)} />
+    </dl>
+    <p className="prose spaced">{closed === 0 ? 'No trade closed, so there are no trade statistics. ' : ''}Sharpe, Sortino and Calmar are scaled to a year, which makes them extreme on short runs.</p>
+  </section>;
 }
 
-function formatRatio(value: number | null): string {
-  return value === null ? '—' : value.toFixed(2);
-}
-
-function backtestRunReducer(
-  state: BacktestRunState,
-  action: BacktestRunAction
-): BacktestRunState {
-  if (action.type === 'clear') {
-    if (state.submitted === null && !state.runEnabled) {
-      return state;
-    }
-
-    return {
-      submitted: null,
-      runEnabled: false,
-    };
-  }
-
-  return {
-    submitted: { ...action.params },
-    runEnabled: true,
-  };
+function Assumptions({ run, result }: { run: BacktestParams; result: VectorBTBacktestResult }) {
+  return <details className="more"><summary>What was run</summary>
+    <dl className="readings">
+      <dt>Dates asked for</dt><dd>{run.start_date} to {run.end_date}</dd>
+      <dt>Buy below, sell above</dt><dd>{formatGEX(run.entry_threshold)}, {formatGEX(run.exit_threshold)}</dd>
+      <dt>Starting cash</dt><dd>${run.initial_cash.toLocaleString('en-US')}</dd>
+      <dt>Cash used per trade</dt><dd>{percent(run.position_size)}</dd>
+      <dt>Fee and slippage each way</dt><dd>{percent(result.fees ?? run.fees)}, {percent(result.slippage ?? run.slippage)}</dd>
+      <dt>Delay before a fill</dt><dd>{result.execution_delay_bars ?? run.execution_delay_bars} bars</dd>
+    </dl>
+  </details>;
 }
 
 export default function BacktestPage() {
   const { demoModeEnabled } = useUIStore();
+  const today = getCurrentTradingDateString();
   const [params, setParams] = useState<BacktestParams>({
-    start_date: getCurrentTradingDateString(),
-    end_date: getCurrentTradingDateString(),
-    entry_threshold: -1e9,
-    exit_threshold: 0,
-    initial_cash: 100000,
-    fees: 0.001,
-    slippage: 0.001,
-    position_size: 1,
-    execution_delay_bars: 1,
+    start_date: today, end_date: today, entry_threshold: -1e9, exit_threshold: 0,
+    initial_cash: 100000, fees: 0.001, slippage: 0.001, position_size: 1, execution_delay_bars: 1,
   });
+  const [submitted, setSubmitted] = useState<BacktestParams | null>(null);
+  const demoStarted = useRef(false);
+  const { data, isLoading, error, isFetching, refetch } = useVectorbtBacktest(submitted, submitted !== null);
+  const set = (change: Partial<BacktestParams>) => setParams((previous) => ({ ...previous, ...change }));
 
-  const [runState, dispatchRun] = useReducer(backtestRunReducer, {
-    submitted: null,
-    runEnabled: false,
-  });
-  const autoStartedDemoRef = useRef(false);
+  const futureDate = isFutureMarketDate(params.start_date, today) || isFutureMarketDate(params.end_date, today);
+  const validDates = !futureDate && params.start_date !== '' && params.end_date !== '' && params.start_date <= params.end_date;
+  const running = isLoading || isFetching;
+  const unchanged = JSON.stringify(params) === JSON.stringify(submitted);
 
-  const { data: result, isLoading, error, isFetching, refetch } = useVectorbtBacktest(
-    runState.submitted,
-    runState.runEnabled
-  );
+  const run = () => {
+    if (!validDates) return;
+    if (unchanged) void refetch();
+    else setSubmitted(params);
+  };
 
-  const marketToday = getCurrentTradingDateString();
-  const futureDateError =
-    isFutureMarketDate(params.start_date, marketToday) ||
-    isFutureMarketDate(params.end_date, marketToday)
-      ? `Future dates aren't available for backtests. Choose a date on or before ${marketToday} (latest eligible weekday session).`
-      : null;
-  const handleRun = useCallback(() => {
-    if (futureDateError || !params.start_date || !params.end_date || params.start_date > params.end_date) {
-      return;
-    }
+  // Results for real dates must not stay up beside dates that cannot be run.
+  if (futureDate && submitted) setSubmitted(null);
 
-    if (JSON.stringify(params) === JSON.stringify(runState.submitted)) {
-      void refetch();
-      return;
-    }
-
-    dispatchRun({ type: 'submit', params });
-  }, [futureDateError, params, refetch, runState.submitted]);
-
-  const isRunning = isLoading || isFetching;
-  const canRunBacktest = !isRunning && !futureDateError && !!params.start_date && !!params.end_date && params.start_date <= params.end_date;
-
+  // Demo mode exists to show something straight away, so it runs once by itself.
   useEffect(() => {
-    if (!futureDateError) {
-      return;
-    }
+    if (!demoModeEnabled) { demoStarted.current = false; return; }
+    if (!validDates || demoStarted.current || submitted) return;
+    demoStarted.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one automatic run when demo mode turns on
+    setSubmitted(params);
+  }, [demoModeEnabled, params, submitted, validDates]);
 
-    dispatchRun({ type: 'clear' });
-  }, [futureDateError]);
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (event.currentTarget.checkValidity()) run();
+  };
+  const result = submitted && !running ? data : undefined;
+  const missed = result && submitted ? neverReached(result, submitted.entry_threshold) : null;
+  const suggested = missed && levelsInside(missed.low, missed.high);
+  const useSuggested = () => {
+    if (!submitted || !suggested) return;
+    const next = { ...submitted, ...suggested };
+    setParams(next);
+    setSubmitted(next);
+  };
 
-  useEffect(() => {
-    if (!demoModeEnabled) {
-      autoStartedDemoRef.current = false;
-      return;
-    }
-
-    if (
-      futureDateError ||
-      !params.start_date ||
-      !params.end_date ||
-      autoStartedDemoRef.current ||
-      runState.submitted !== null
-    ) {
-      return;
-    }
-
-    autoStartedDemoRef.current = true;
-    dispatchRun({ type: 'auto-submit-demo', params });
-  }, [demoModeEnabled, futureDateError, params, runState.submitted]);
-
-  const draftChanged = runState.submitted !== null && JSON.stringify(params) !== JSON.stringify(runState.submitted);
-  const closedTrades = result?.closed_trades ?? result?.total_trades ?? 0;
-  const tradeStatsAvailable = closedTrades > 0;
-
-  return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-50">
-      <NavBar />
-
-      <PageShell variant="wide">
-        {/* Page Header */}
-        <div className="page-heading"><div>
-          <h1 className="text-2xl font-bold tracking-tight">Strategy Backtester</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Directional long-underlying simulation. Signals execute at a later close; costs and fills are assumptions.
-          </p>
-        </div></div>
-
-        {/* Controls + Results Row */}
-        <div className="backtest-workspace">
-          {/* Controls Panel */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Draft parameters</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <form onSubmit={(event) => { event.preventDefault(); if (event.currentTarget.checkValidity()) handleRun(); }} className="space-y-5">
-              {/* Date Range */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="backtest-start-date"
-                    className="text-xs font-medium text-zinc-400 block mb-1.5"
-                  >
-                    Start Date
-                  </label>
-                  <input
-                    id="backtest-start-date"
-                    type="date"
-                    required
-                    max={params.end_date || marketToday}
-                    value={params.start_date}
-                    onChange={(e) => setParams((p) => ({ ...p, start_date: e.target.value }))}
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-200 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500/30"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="backtest-end-date"
-                    className="text-xs font-medium text-zinc-400 block mb-1.5"
-                  >
-                    End Date
-                  </label>
-                  <input
-                    id="backtest-end-date"
-                    type="date"
-                    required
-                    min={params.start_date}
-                    max={marketToday}
-                    value={params.end_date}
-                    onChange={(e) => setParams((p) => ({ ...p, end_date: e.target.value }))}
-                    className="w-full rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-200 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500/30"
-                  />
-                </div>
-              </div>
-
-              {futureDateError && (
-                <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-                  {futureDateError}
-                </div>
-              )}
-
-              {/* Thresholds */}
-              <div>
-                <label htmlFor="backtest-entry" className="text-xs font-medium text-zinc-400 block mb-1.5">
-                  Entry Threshold (GEX $)
-                </label>
-                <input
-                  id="backtest-entry"
-                  required
-                  type="number"
-                  value={params.entry_threshold}
-                  onChange={(e) =>
-                    setParams((p) => ({ ...p, entry_threshold: Number(e.target.value) }))
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-200 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500/30 font-mono"
-                  step="any"
-                />
-                <p className="mt-1 text-xs text-zinc-500">Enter long below {formatGEX(params.entry_threshold)}</p>
-              </div>
-
-              <div>
-                <label htmlFor="backtest-exit" className="text-xs font-medium text-zinc-400 block mb-1.5">
-                  Exit Threshold (GEX $)
-                </label>
-                <input
-                  id="backtest-exit"
-                  required
-                  type="number"
-                  value={params.exit_threshold}
-                  onChange={(e) =>
-                    setParams((p) => ({ ...p, exit_threshold: parseFloat(e.target.value) || 0 }))
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-200 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500/30 font-mono"
-                  step="any"
-                />
-                <p className="mt-1 text-xs text-zinc-500">Exit above {formatGEX(params.exit_threshold)}</p>
-              </div>
-
-              <div>
-                <label htmlFor="backtest-cash" className="text-xs font-medium text-zinc-400 block mb-1.5">
-                  Initial Cash
-                </label>
-                <input
-                  id="backtest-cash"
-                  required
-                  min={1}
-                  type="number"
-                  value={params.initial_cash}
-                  onChange={(e) =>
-                    setParams((p) => ({ ...p, initial_cash: Number(e.target.value) }))
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-200 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500/30 font-mono"
-                  step="any"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {([
-                  { key: 'fees', label: 'Fee per side (%)', scale: 100, min: 0, max: 99, step: 0.01 },
-                  { key: 'slippage', label: 'Spread/slippage per side (%)', scale: 100, min: 0, max: 99, step: 0.01 },
-                  { key: 'position_size', label: 'Allocation (%)', scale: 100, min: 1, max: 100, step: 1 },
-                  { key: 'execution_delay_bars', label: 'Execution delay (bars)', scale: 1, min: 1, max: 30, step: 1 },
-                ] as const).map(({ key, label, scale, ...bounds }) => (
-                  <div key={key}>
-                    <label htmlFor={`backtest-${key}`} className="block text-xs text-zinc-400 mb-1.5">{label}</label>
-                    <input id={`backtest-${key}`} type="number" required {...bounds}
-                      value={params[key] * scale}
-                      onChange={(event) => setParams((previous) => ({ ...previous, [key]: Number(event.target.value) / scale }))}
-                      className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100" />
-                  </div>
-                ))}
-              </div>
-
-              {/* Run Button */}
-              <button
-                type="submit"
-                disabled={!canRunBacktest}
-                className={cn('control-button primary w-full py-2.5 text-sm', isRunning && 'cursor-wait')}
-              >
-                {isRunning ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-violet-200 border-t-transparent" />
-                    Running Backtest...
-                  </span>
-                ) : (
-                  'Run Backtest'
-                )}
-              </button>
-              </form>
-
-              {error && !futureDateError && (
-                <div role="alert" className="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-400">
-                  {error.message}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="min-w-0 space-y-5">
-            {draftChanged && result && <p role="status" className="research-alert">Parameters changed since last run. Results below use the submitted settings.</p>}
-            <Card>
-              <CardHeader><CardTitle>{result ? 'Equity Curve' : 'Results'}</CardTitle><span className="panel-caption">Long underlying · delayed-close execution</span></CardHeader>
-              <CardContent>
-                {isRunning ? <div className="empty-chart" role="status">Running backtest with submitted parameters…</div> : result ? <>
-                  <DataContext provenance={result.provenance} />
-                  <p className="mt-3 text-sm text-zinc-300">Actual coverage: {formatMarketTimestamp(result.provenance?.actual_start ?? result.start_date)} → {formatMarketTimestamp(result.provenance?.actual_end ?? result.end_date)}</p>
-                  <p className="panel-caption mt-2">{closedTrades} closed · {result.open_trades ?? 0} open · trade statistics use closed trades</p>
-                  <div className="mt-5"><ChartErrorBoundary chartName="Equity curve"><EquityCurveChart equityCurve={result.equity_curve} initialCash={result.initial_cash ?? runState.submitted?.initial_cash ?? 100000} timestamps={result.equity_timestamps} height={280} /></ChartErrorBoundary></div>
-                  <details className="source-details mt-3"><summary>Submitted parameters & execution assumptions</summary>
-                    {runState.submitted && <dl className="definition-list mt-3">
-                      <dt>Requested dates</dt><dd>{runState.submitted.start_date} → {runState.submitted.end_date}</dd>
-                      <dt>Entry / exit GEX</dt><dd>{formatGEX(runState.submitted.entry_threshold)} / {formatGEX(runState.submitted.exit_threshold)}</dd>
-                      <dt>Initial cash</dt><dd>${runState.submitted.initial_cash.toLocaleString()}</dd>
-                      <dt>Allocation</dt><dd>{formatPct(runState.submitted.position_size)}</dd>
-                    </dl>}
-                    <p>Assumptions: fee {formatPct(result.fees ?? runState.submitted?.fees ?? 0.001)} / side · spread/slippage {formatPct(result.slippage ?? runState.submitted?.slippage ?? 0.001)} / side · delay {result.execution_delay_bars ?? runState.submitted?.execution_delay_bars ?? 1} bars</p>
-                  </details>
-                </> : <div className="empty-chart"><p>Configure parameters and run a backtest</p><p className="panel-caption">Long when net GEX falls below entry; exit above the exit threshold. Captured history or explicit Demo mode is required.</p></div>}
-              </CardContent>
-            </Card>
-            {result && !isRunning && <Card><CardHeader><CardTitle>Run statistics</CardTitle><span className="panel-caption">{result.provenance?.data_kind === 'synthetic' ? 'Synthetic scenario; no market evidence' : 'Descriptive results for the coverage above'}</span></CardHeader><CardContent>
-              {!tradeStatsAvailable && <p className="research-alert mb-4">No closed trades; trade statistics are unavailable.</p>}
-              <div className="result-metrics">
-                <MetricTile label="Total Return" value={formatPct(result.total_return)} color={result.total_return >= 0 ? 'positive' : 'negative'} />
-                <MetricTile label="Max Drawdown" value={formatPct(result.max_drawdown)} color="negative" />
-                <MetricTile label="Entries" value={String(result.total_trades)} />
-                <MetricTile label="Win Rate" value={tradeStatsAvailable ? formatPct(result.win_rate) : '—'} />
-                <MetricTile label="Sharpe · annualized" value={formatRatio(result.sharpe_ratio)} />
-                <MetricTile label="Sortino · annualized" value={formatRatio(result.sortino_ratio)} />
-                <MetricTile label="Calmar · annualized" value={formatRatio(result.calmar_ratio)} />
-                <MetricTile label="Profit Factor" value={tradeStatsAvailable ? formatRatio(result.profit_factor) : '—'} />
-                <MetricTile label="Best Trade" value={tradeStatsAvailable ? formatPct(result.best_trade) : '—'} />
-                <MetricTile label="Worst Trade" value={tradeStatsAvailable ? formatPct(result.worst_trade) : '—'} />
-                <MetricTile label="Win/Loss" value={tradeStatsAvailable ? `${result.winning_trades}/${result.losing_trades}` : '—'} />
-                <MetricTile label="Avg Duration" value={tradeStatsAvailable ? `${result.avg_trade_duration_minutes.toFixed(0)}m` : '—'} />
-              </div>
-              <p className="panel-caption mt-4">Annualized ratios can be extreme or undefined on short samples. Coverage, data provenance and execution assumptions limit interpretation.</p>
-            </CardContent></Card>}
-          </div>
+  return <>
+    <div className="page-bar">
+      <h1>Backtest</h1>
+      <p className="muted">Buys the index when net GEX falls below a level and sells when it rises above another. It does not trade options.</p>
+      {result && <div className="end"><DataContext provenance={result.provenance} /></div>}
+    </div>
+    <div className="panes backtest">
+      <section className="pane params" aria-label="Settings">
+        <form className="form" onSubmit={onSubmit}>
+          <div><label htmlFor="backtest-start">From</label><input id="backtest-start" className="field" type="date" required max={params.end_date || today} value={params.start_date} onChange={(event) => set({ start_date: event.target.value })} /></div>
+          <div><label htmlFor="backtest-end">To</label><input id="backtest-end" className="field" type="date" required min={params.start_date} max={today} value={params.end_date} onChange={(event) => set({ end_date: event.target.value })} /></div>
+          {futureDate && <p role="alert" className="notice small full">That date is in the future. The latest session you can test is {today}.</p>}
+          {NUMBERS.map(({ key, label, scale, ...limits }) => <div key={key} className={key === 'execution_delay_bars' ? 'full' : undefined}>
+            <label htmlFor={`backtest-${key}`}>{label}</label>
+            <input id={`backtest-${key}`} className="field" type="number" required {...limits} value={clean(params[key] * scale)} onChange={(event) => set({ [key]: clean(Number(event.target.value) / scale) })} />
+          </div>)}
+          <button type="submit" className="btn primary full" disabled={running || !validDates}>{running ? 'Running' : 'Run backtest'}</button>
+        </form>
+        <p className="prose spaced">Levels are net GEX. Fees and slippage are charged on the way in and again on the way out. Only days this app has captured can be tested. Past results do not predict future ones.</p>
+      </section>
+      <section className="pane" aria-label="Equity">
+        <div className="pane-head"><h2>Account value</h2>
+          {result && !unchanged && <p role="status" className="notice">Settings changed since this run</p>}
+          {result && <span className="muted end">{formatMarketTimestamp(result.provenance?.actual_start ?? result.start_date)} to {formatMarketTimestamp(result.provenance?.actual_end ?? result.end_date)}</span>}
         </div>
-        <p className="panel-caption mt-5">Dates follow the backend’s weekday session convention; holidays are not resolved. Backtesting engine: vectorbt · Directional long-underlying simulation. These results do not model option strategy P&amp;L or establish future performance.</p>
-      </PageShell>
+        {missed && submitted && <p className="spaced-below">Nothing was bought. Net GEX stayed {formatGEX(missed.low) === formatGEX(missed.high) ? `at ${formatGEX(missed.low)}` : `between ${formatGEX(missed.low)} and ${formatGEX(missed.high)}`}, so it never fell below {formatGEX(submitted.entry_threshold)}. {suggested && <button type="button" className="textlink" onClick={useSuggested}>Run again with {formatGEX(suggested.entry_threshold)} and {formatGEX(suggested.exit_threshold)}</button>}</p>}
+        <div className="chart-fill"><div className="inner">
+          {running ? <EmptyState title="Running the backtest" />
+            : error && submitted ? <EmptyState title="The backtest could not run" reason={error.message} onRetry={() => void refetch()} offerDemo />
+            : result ? <ChartErrorBoundary chartName="The equity curve"><EquityCurveChart equityCurve={result.equity_curve} initialCash={result.initial_cash ?? submitted?.initial_cash ?? 100000} timestamps={result.equity_timestamps} /></ChartErrorBoundary>
+            : <EmptyState title="Nothing has been run yet" reason="Choose the dates and levels, then run the backtest." />}
+        </div></div>
+        {result && submitted && <Assumptions run={submitted} result={result} />}
+      </section>
+      {result && <Stats result={result} />}
     </div>
-  );
-}
-
-/**
- * MetricTile — Small result metric card.
- */
-function MetricTile({
-  label,
-  value,
-  color = 'default',
-}: {
-  label: string;
-  value: string;
-  color?: 'default' | 'positive' | 'negative';
-}) {
-  const valueColor =
-    color === 'positive'
-      ? 'text-emerald-400'
-      : color === 'negative'
-        ? 'text-rose-400'
-        : 'text-zinc-100';
-
-  return (
-    <div className="border-b border-zinc-800 pb-3">
-      <p className="text-xs text-zinc-500 mb-1">{label}</p>
-      <p className={cn('text-lg font-medium tabular-nums', valueColor)}>{value}</p>
-    </div>
-  );
+  </>;
 }

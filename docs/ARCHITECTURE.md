@@ -56,8 +56,9 @@ graph LR
 | Component             | Path                        | Responsibility              |
 | --------------------- | --------------------------- | --------------------------- |
 | **Dashboard**         | `src/app/dashboard/`        | Main visualization page     |
-| **GEX Charts**        | `src/components/charts/`    | Bar chart, time series      |
-| **UI Components**     | `src/components/ui/`        | Cards, badges, metrics      |
+| **App frame**         | `src/components/app/`       | Navigation, status, commands |
+| **GEX Charts**        | `src/components/charts/`    | Price ladder, volatility, equity |
+| **UI Components**     | `src/components/ui/`        | Provider, provenance, empty states |
 | **API Client**        | `src/lib/api.ts`            | Typed Axios client          |
 | **React Query Hooks** | `src/hooks/useGEXData.ts`   | Data fetching, polling      |
 | **WebSocket Hook**    | `src/hooks/useWebSocket.ts` | Real-time updates           |

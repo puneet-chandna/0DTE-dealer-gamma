@@ -10,8 +10,6 @@ import {
   formatZeroGammaStatus,
   formatZeroGammaValue,
   formatPercent,
-  getRegimeColor,
-  getRegimeBackgroundColor,
   getCurrentMarketDateString,
   hasZeroGammaCrossing,
   isFutureMarketDate,
@@ -56,13 +54,20 @@ describe('formatGEX', () => {
     expect(formatGEX(2.5e9)).toBe('+$2.50B');
   });
 
-  it('formats negative GEX without + prefix', () => {
-    expect(formatGEX(-1e9)).toBe('$-1.00B');
-    expect(formatGEX(-500e6)).toBe('$-0.50B');
+  it('puts the minus sign before the dollar sign', () => {
+    expect(formatGEX(-1e9)).toBe('−$1.00B');
+    expect(formatGEX(-500e6)).toBe('−$500M');
+  });
+
+  it('keeps a readable unit at every size and never prints a broken number', () => {
+    expect(formatGEX(999.6e6)).toBe('+$1.00B');
+    expect(formatGEX(-1e6)).toBe('−$1.0M');
+    expect(formatGEX(42e3)).toBe('+$42K');
+    expect(formatGEX(Number.NaN)).toBe('—');
   });
 
   it('formats zero GEX', () => {
-    expect(formatGEX(0)).toBe('+$0.00B');
+    expect(formatGEX(0)).toBe('$0');
   });
 });
 
@@ -146,7 +151,7 @@ describe('zero gamma helpers', () => {
     expect(formatZeroGammaStatus(snapshot)).toBe('No crossing detected within ±20% of spot');
   });
 
-  it('returns Above Range and Above sampled range for above-range snapshots', () => {
+  it('returns Above range and Above sampled range for above-range snapshots', () => {
     const snapshot = createSnapshot({
       metrics: {
         zero_gamma_crossing_found: false,
@@ -154,7 +159,7 @@ describe('zero gamma helpers', () => {
       },
     });
 
-    expect(formatZeroGammaValue(snapshot)).toBe('Above Range');
+    expect(formatZeroGammaValue(snapshot)).toBe('Above range');
     expect(formatZeroGammaStatus(snapshot)).toBe('Above sampled range');
   });
 
@@ -172,7 +177,7 @@ describe('zero gamma helpers', () => {
       zero_gamma_level: 6005,
     });
 
-    expect(formatZeroGammaStatus(snapshot)).toBe('+$5 (+0.08%)');
+    expect(formatZeroGammaStatus(snapshot)).toBe('5.00 above spot (0.08%)');
   });
 
   it('returns N/A percent when spot price is zero', () => {
@@ -181,36 +186,7 @@ describe('zero gamma helpers', () => {
       zero_gamma_level: 6005,
     });
 
-    expect(formatZeroGammaStatus(snapshot)).toBe('+$6,005 (N/A)');
-  });
-});
-
-describe('getRegimeColor', () => {
-  it('returns red for short_gamma', () => {
-    expect(getRegimeColor('short_gamma')).toBe('text-red-600');
-  });
-
-  it('returns green for long_gamma', () => {
-    expect(getRegimeColor('long_gamma')).toBe('text-green-600');
-  });
-
-  it('returns yellow for neutral and unknown', () => {
-    expect(getRegimeColor('neutral')).toBe('text-yellow-600');
-    expect(getRegimeColor('unknown')).toBe('text-yellow-600');
-  });
-});
-
-describe('getRegimeBackgroundColor', () => {
-  it('returns red background for short_gamma', () => {
-    expect(getRegimeBackgroundColor('short_gamma')).toBe('bg-red-50 border-red-200');
-  });
-
-  it('returns green background for long_gamma', () => {
-    expect(getRegimeBackgroundColor('long_gamma')).toBe('bg-green-50 border-green-200');
-  });
-
-  it('returns yellow background for neutral', () => {
-    expect(getRegimeBackgroundColor('neutral')).toBe('bg-yellow-50 border-yellow-200');
+    expect(formatZeroGammaStatus(snapshot)).toBe('6,005.00 above spot (N/A)');
   });
 });
 

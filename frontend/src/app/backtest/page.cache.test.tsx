@@ -13,7 +13,6 @@ const { runBacktest, store } = vi.hoisted(() => ({
 
 vi.mock('@/lib/api', () => ({ analyticsAPI: { runVectorbtBacktest: runBacktest } }));
 vi.mock('@/stores/uiStore', () => ({ useUIStore: () => store }));
-vi.mock('@/components/ui/NavBar', () => ({ NavBar: () => null }));
 vi.mock('@/components/charts', () => ({
   ChartErrorBoundary: ({ children }: { children: ReactNode }) => children,
   EquityCurveChart: () => null,
@@ -36,9 +35,9 @@ function renderPage() {
 }
 
 async function runAndExpect(returnText: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Run Backtest' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Run backtest' }));
   await screen.findByText(returnText);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Run Backtest' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Run backtest' })).toBeEnabled());
 }
 
 beforeEach(() => {
@@ -59,8 +58,8 @@ afterEach(() => {
 
 describe('BacktestPage submitted query cache', () => {
   it.each([
-    ['Initial Cash', '0', '100000', { initial_cash: 100000 }],
-    ['Allocation (%)', '101', '50', { position_size: 0.5 }],
+    ['Starting cash ($)', '0', '100000', { initial_cash: 100000 }],
+    ['Cash per trade (%)', '101', '50', { position_size: 0.5 }],
   ])('rejects a direct submit with invalid %s before running corrected parameters', async (label, invalid, valid, expected) => {
     renderPage();
     expect(runBacktest).not.toHaveBeenCalled();
@@ -102,7 +101,7 @@ describe('BacktestPage submitted query cache', () => {
   it('refreshes previously cached parameters only after the user submits them again', async () => {
     renderPage();
     await runAndExpect('10.00%');
-    const cashInput = screen.getByLabelText('Initial Cash');
+    const cashInput = screen.getByLabelText('Starting cash ($)');
     fireEvent.change(cashInput, { target: { value: '200000' } });
     expect(runBacktest).toHaveBeenCalledTimes(1);
     expect(screen.getByText('10.00%')).toBeInTheDocument();

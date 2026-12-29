@@ -3,8 +3,20 @@ import type { OptionsChainResponse, ProviderName, ProvidersResponse, SpotPriceRe
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+export const NO_SERVER = 'The data server is not answering.';
+
 const api = axios.create({
   baseURL: API_URL,
+});
+
+// Give every screen the server's own reason, or say plainly that it did not answer.
+api.interceptors?.response.use(undefined, (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    const detail = error.response?.data?.detail;
+    if (typeof detail === 'string') error.message = detail;
+    else if (!error.response) error.message = NO_SERVER;
+  }
+  return Promise.reject(error);
 });
 
 interface DemoRequestOptions {
@@ -99,6 +111,7 @@ export const gexAPI = {
           start_date: startDate,
           end_date: endDate,
           interval,
+          strikes: false,
         },
         options
       ),

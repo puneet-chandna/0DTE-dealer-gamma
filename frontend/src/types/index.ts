@@ -361,6 +361,9 @@ export interface VectorBTBacktestResult {
   position_size?: number;
   execution_delay_bars?: number;
   bar_interval_minutes?: number;
+  /** Lowest and highest net GEX in the tested period. */
+  net_gex_low?: number | null;
+  net_gex_high?: number | null;
   strategy?: string;
   provenance?: DataProvenance | null;
 }

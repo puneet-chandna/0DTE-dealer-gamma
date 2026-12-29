@@ -1,153 +1,38 @@
-/**
- * EquityCurveChart — Backtest equity curve with drawdown highlighting.
- */
-
 'use client';
 
 import { memo, useMemo } from 'react';
+import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useRem } from '@/hooks/useRem';
 import { formatMarketTimestamp } from '@/lib/utils';
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from 'recharts';
+import { grid, tick, tooltip } from './theme';
 
-interface EquityCurveChartProps {
-  equityCurve: number[];
-  initialCash: number;
-  timestamps?: string[];
-  height?: number;
-  isLoading?: boolean;
-}
+const easternStamp = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+const easternTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+const easternDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+const dollars = (value: number) => `$${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
-function EquityCurveChartComponent({
-  equityCurve,
-  initialCash,
-  timestamps,
-  height = 300,
-  isLoading = false,
-}: EquityCurveChartProps) {
-  const hasTimestamps = timestamps?.length === equityCurve.length
-    && timestamps.every((timestamp) => Number.isFinite(Date.parse(timestamp)));
-  const chartData = useMemo(() => {
-    if (!equityCurve || equityCurve.length === 0) return [];
+interface EquityCurveChartProps { equityCurve: number[]; initialCash: number; timestamps?: string[] }
 
-    // Running max for drawdown detection
-    let runningMax = initialCash;
-
-    return equityCurve.map((value, index) => {
-      runningMax = Math.max(runningMax, value);
-      const drawdown = ((value - runningMax) / runningMax) * 100;
-
-      return {
-        index,
-        time: hasTimestamps ? Date.parse(timestamps![index]) : index,
-        equity: value,
-        drawdown,
-        isDrawdown: drawdown < -1, // >1% drawdown
-      };
-    });
-  }, [equityCurve, timestamps, initialCash, hasTimestamps]);
-
-  const totalReturn = useMemo(() => {
-    if (equityCurve.length === 0) return 0;
-    return ((equityCurve[equityCurve.length - 1] - initialCash) / initialCash) * 100;
-  }, [equityCurve, initialCash]);
-
-  if (isLoading) {
-    return (
-      <div
-        className="flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50"
-        style={{ height }}
-      >
-        <p className="text-sm text-[var(--text-secondary)]">Loading chart…</p>
-      </div>
-    );
-  }
-
-  if (chartData.length === 0) {
-    return (
-      <div
-        className="flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50"
-        style={{ height }}
-      >
-        <p className="text-sm text-[var(--text-secondary)]">No equity data available</p>
-      </div>
-    );
-  }
-
-  const isPositive = totalReturn >= 0;
-  const gradientColor = isPositive ? 'var(--positive)' : 'var(--negative)';
-
-  return (
-    <div className="space-y-2">
-      <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={chartData} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
-          <defs>
-            <linearGradient id="equityGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={gradientColor} stopOpacity={0.3} />
-              <stop offset="95%" stopColor={gradientColor} stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke)" />
-          <XAxis
-            dataKey="time"
-            type="number"
-            scale={hasTimestamps ? 'time' : 'linear'}
-            domain={['dataMin', 'dataMax']}
-            tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
-            tickFormatter={(value: number | string) => hasTimestamps ? new Date(value).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : String(value)}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            domain={['auto', 'auto']}
-            tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
-            width={100}
-            tickFormatter={(v: number) => `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}
-          />
-          <Tooltip
-            isAnimationActive={false}
-            contentStyle={{
-              backgroundColor: 'var(--surface-raised)',
-              border: '1px solid var(--stroke)',
-              borderRadius: '8px',
-              fontSize: '14px',
-              color: 'var(--text-primary)',
-            }}
-            formatter={(value, name) => {
-              if (name === 'equity' && typeof value === 'number') {
-                return [`$${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}`, 'Equity'];
-              }
-              return [value ?? 0, name ?? ''];
-            }}
-            labelFormatter={(label) => hasTimestamps ? (formatMarketTimestamp(new Date(Number(label)).toISOString()) ?? String(label)) : `Period ${label}`}
-          />
-          <ReferenceLine
-            y={initialCash}
-            stroke="var(--text-muted)"
-            strokeDasharray="5 5"
-            label={{ value: 'Initial', fill: 'var(--text-secondary)', fontSize: 12, position: 'insideTopRight' }}
-          />
-          <Area
-            isAnimationActive={false}
-            type="linear"
-            dataKey="equity"
-            stroke={gradientColor}
-            strokeWidth={2}
-            fill="url(#equityGradient)"
-            dot={false}
-            activeDot={{ r: 4, fill: gradientColor }}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-      <p className="text-sm text-[var(--text-muted)]">{hasTimestamps ? 'Capture time (ET), spaced by elapsed time.' : 'Observation index; complete timestamps are unavailable.'} Equity in dollars.</p>
-    </div>
-  );
+/** Account value through the run, green above the starting cash and red below it. */
+function EquityCurveChartComponent({ equityCurve, initialCash, timestamps }: EquityCurveChartProps) {
+  const rem = useRem();
+  const hasTimestamps = timestamps?.length === equityCurve.length && timestamps.every((timestamp) => Number.isFinite(Date.parse(timestamp)));
+  const rows = useMemo(() => equityCurve.map((equity, index) => ({ time: hasTimestamps ? Date.parse(timestamps![index]) : index, equity })), [equityCurve, hasTimestamps, timestamps]);
+  if (!rows.length) return <div className="empty">This run has no equity to plot.</div>;
+  // One session needs only the time. The heading above already gives the date.
+  const oneDay = hasTimestamps && easternDay.format(rows[0].time) === easternDay.format(rows[rows.length - 1].time);
+  const color = rows[rows.length - 1].equity >= initialCash ? 'var(--gain)' : 'var(--loss)';
+  return <ResponsiveContainer width="100%" height="100%">
+    <AreaChart data={rows} margin={{ top: rem, right: rem * 1.5, bottom: 0, left: 0 }}>
+      <CartesianGrid {...grid} />
+      <XAxis dataKey="time" type="number" scale={hasTimestamps ? 'time' : 'linear'} domain={['dataMin', 'dataMax']} tick={tick} tickMargin={rem * 0.4} height={rem * 2.4} tickLine={false} axisLine={{ stroke: 'var(--line)' }} minTickGap={rem * 3} interval="preserveStartEnd"
+        tickFormatter={(value: number | string) => hasTimestamps ? (oneDay ? easternTime : easternStamp).format(new Date(value)) : String(value)} />
+      <YAxis domain={['auto', 'auto']} width={rem * 7} tick={tick} tickLine={false} axisLine={false} tickFormatter={dollars} />
+      <Tooltip {...tooltip} formatter={(value) => [dollars(Number(value)), 'Equity']} labelFormatter={(label) => hasTimestamps ? formatMarketTimestamp(new Date(Number(label)).toISOString()) ?? String(label) : `Bar ${label}`} />
+      <ReferenceLine y={initialCash} stroke="var(--text-3)" label={{ value: 'Starting cash', fill: 'var(--text-2)', fontSize: '0.93rem', position: 'insideBottomRight' }} />
+      <Area isAnimationActive={false} type="linear" dataKey="equity" baseValue={initialCash} stroke={color} strokeWidth={1.75} fill={color} fillOpacity={0.1} dot={false} activeDot={{ r: 4, fill: color }} />
+    </AreaChart>
+  </ResponsiveContainer>;
 }
 
 export const EquityCurveChart = memo(EquityCurveChartComponent);

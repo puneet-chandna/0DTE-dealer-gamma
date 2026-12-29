@@ -1,126 +1,30 @@
-/**
- * IVSkewChart — IV skew (put IV - call IV) across strikes.
- *
- * Positive skew = puts more expensive (normal for equities).
- */
-
 'use client';
 
 import { memo, useMemo } from 'react';
-import {
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-  Area,
-  ComposedChart,
-} from 'recharts';
-import type { IVSkewPoint } from '@/types';
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useRem } from '@/hooks/useRem';
+import { pointTicks, skewByDistance } from '@/lib/smile';
+import type { IVSurfacePoint } from '@/types';
+import { moneynessTicks } from './IVSurfaceChart';
+import { axisTitle, grid, tick, tooltip } from './theme';
 
-interface IVSkewChartProps {
-  data: IVSkewPoint[];
-  height?: number;
-  isLoading?: boolean;
-}
-
-function IVSkewChartComponent({
-  data,
-  height = 300,
-  isLoading = false,
-}: IVSkewChartProps) {
-  const chartData = useMemo(
-    () =>
-      [...data].sort((a, b) => a.strike - b.strike).map((d) => ({
-        strike: d.strike,
-        skew: d.skew * 100,
-        callIV: d.call_iv * 100,
-        putIV: d.put_iv * 100,
-        moneyness: d.moneyness,
-      })),
-    [data]
-  );
-
-  if (isLoading) {
-    return (
-      <div
-        className="flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50"
-        style={{ height }}
-      >
-        <p className="text-sm text-[var(--text-secondary)]">Loading chart…</p>
-      </div>
-    );
-  }
-
-  if (data.length === 0) {
-    return (
-      <div
-        className="flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50"
-        style={{ height }}
-      >
-        <p className="text-sm text-[var(--text-secondary)]">No skew data available</p>
-      </div>
-    );
-  }
-
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <ComposedChart data={chartData} margin={{ top: 10, right: 20, bottom: 20, left: 10 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke)" />
-        <XAxis
-          dataKey="strike"
-          type="number"
-          domain={['dataMin', 'dataMax']}
-          tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
-          label={{ value: 'Strike', position: 'bottom', fill: 'var(--text-secondary)', fontSize: 12 }}
-        />
-        <YAxis
-          width={80}
-          tick={{ fill: 'var(--text-secondary)', fontSize: 12 }}
-          label={{ value: 'Put − call IV (pp)', angle: -90, position: 'insideLeft', fill: 'var(--text-secondary)', fontSize: 12 }}
-        />
-        <Tooltip
-          isAnimationActive={false}
-          contentStyle={{
-            backgroundColor: 'var(--surface-raised)',
-            border: '1px solid var(--stroke)',
-            borderRadius: '8px',
-            fontSize: '14px',
-            color: 'var(--text-primary)',
-          }}
-          formatter={(value, name) => {
-            const v = typeof value === 'number' ? value : 0;
-            const labels: Record<string, string> = {
-              skew: 'Skew',
-              callIV: 'Call IV',
-              putIV: 'Put IV',
-            };
-            return [`${v.toFixed(2)}${name === 'skew' ? ' pp' : '%'}`, (labels[name ?? ''] || (name ?? ''))];
-          }}
-        />
-        <ReferenceLine y={0} stroke="var(--text-muted)" strokeDasharray="5 5" />
-        <Area
-          isAnimationActive={false}
-          type="linear"
-          dataKey="skew"
-          fill="var(--accent)"
-          fillOpacity={0.1}
-          stroke="none"
-        />
-        <Line
-          isAnimationActive={false}
-          type="linear"
-          dataKey="skew"
-          stroke="var(--accent)"
-          strokeWidth={2}
-          dot={{ fill: 'var(--accent)', r: 3 }}
-          activeDot={{ r: 5, fill: 'var(--accent)' }}
-        />
-      </ComposedChart>
-    </ResponsiveContainer>
-  );
+/** How much more volatility a fall is priced with than an equal rise. */
+function IVSkewChartComponent({ data }: { data: IVSurfacePoint[] }) {
+  const rem = useRem();
+  const rows = useMemo(() => skewByDistance(data), [data]);
+  if (rows.length < 2) return <div className="empty">Too few puts and calls at matching distances to compare.</div>;
+  const { ticks, decimals } = moneynessTicks(0, rows[rows.length - 1].distance);
+  const points = pointTicks(rows.map((row) => row.skew));
+  return <ResponsiveContainer width="100%" height="100%">
+    <LineChart data={rows} margin={{ top: rem, right: rem * 1.5, bottom: rem * 1.4, left: 0 }}>
+      <CartesianGrid {...grid} />
+      <XAxis dataKey="distance" type="number" ticks={ticks} domain={[0, 'dataMax']} tick={tick} tickLine={false} axisLine={{ stroke: 'var(--line)' }} tickFormatter={(value: number) => `${(value * 100).toFixed(decimals)}%`} label={{ ...axisTitle('Size of the move, either way'), position: 'bottom', offset: 0 }} />
+      <YAxis width={rem * 4} tick={tick} tickLine={false} axisLine={false} ticks={points.ticks} domain={[points.ticks[0], points.ticks[points.ticks.length - 1]]} tickFormatter={(value: number) => value.toFixed(points.decimals).replace('-', '−')} />
+      <Tooltip {...tooltip} labelFormatter={(distance) => `${(Number(distance) * 100).toFixed(2)}% from spot`} formatter={(value) => [`${Number(value).toFixed(2)} points`, 'Put minus call']} />
+      <ReferenceLine y={0} stroke="var(--text-3)" />
+      <Line isAnimationActive={false} type="linear" dataKey="skew" stroke="var(--text)" strokeWidth={1.75} dot={false} activeDot={{ r: 4, fill: 'var(--text)' }} />
+    </LineChart>
+  </ResponsiveContainer>;
 }
 
 export const IVSkewChart = memo(IVSkewChartComponent);

@@ -31,12 +31,23 @@ export function formatNumber(value: number, decimals: number = 2): string {
 }
 
 /**
- * Format GEX value in billions with sign.
+ * Signed dollars of gamma exposure, e.g. +$1.50B or −$297M. The sign comes
+ * before the dollar sign, and small values keep a unit that still says something.
  */
 export function formatGEX(value: number): string {
-  const billions = value / 1e9;
-  const sign = billions >= 0 ? '+' : '';
-  return `${sign}$${billions.toFixed(2)}B`;
+  if (!Number.isFinite(value)) return '—';
+  const size = Math.abs(value);
+  if (size < 500) return '$0';
+  const amount = size >= 999.5e6 ? `${(size / 1e9).toFixed(2)}B`
+    : size >= 9.95e6 ? `${(size / 1e6).toFixed(0)}M`
+    : size >= 999.5e3 ? `${(size / 1e6).toFixed(1)}M`
+    : `${(size / 1e3).toFixed(0)}K`;
+  return `${value < 0 ? '−' : '+'}$${amount}`;
+}
+
+/** An index level. Levels are points, so they carry no dollar sign. */
+export function formatLevel(value: number, decimals: number = 2): string {
+  return value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 /**
@@ -100,8 +111,8 @@ export function formatZeroGammaValue(snapshot?: GEXSnapshot | null): string {
   if (!hasZeroGammaCrossing(snapshot)) {
     const relation = readZeroGammaRelation(snapshot);
 
-    if (relation === 'above_range') return 'Above Range';
-    if (relation === 'below_range') return 'Below Range';
+    if (relation === 'above_range') return 'Above range';
+    if (relation === 'below_range') return 'Below range';
     if (snapshot.metrics?.zero_gamma_method === 'repriced_fixed_contract_iv') return 'No root found';
 
     return 'Unknown';
@@ -109,7 +120,7 @@ export function formatZeroGammaValue(snapshot?: GEXSnapshot | null): string {
 
   if (!isFiniteNumber(snapshot.zero_gamma_level)) return 'Unknown';
 
-  return formatCurrency(snapshot.zero_gamma_level, 0);
+  return formatLevel(snapshot.zero_gamma_level);
 }
 
 export function formatZeroGammaStatus(snapshot?: GEXSnapshot | null): string {
@@ -135,9 +146,9 @@ export function formatZeroGammaStatus(snapshot?: GEXSnapshot | null): string {
   const percentText =
     distancePercent === null || !Number.isFinite(distancePercent)
       ? 'N/A'
-      : `${distanceToZeroGamma >= 0 ? '+' : '-'}${Math.abs(distancePercent).toFixed(2)}%`;
+      : `${Math.abs(distancePercent).toFixed(2)}%`;
 
-  return `${distanceToZeroGamma >= 0 ? '+' : ''}${formatCurrency(distanceToZeroGamma, 0)} (${percentText})`;
+  return `${formatLevel(Math.abs(distanceToZeroGamma))} ${distanceToZeroGamma >= 0 ? 'above' : 'below'} spot (${percentText})`;
 }
 
 /**
@@ -146,34 +157,6 @@ export function formatZeroGammaStatus(snapshot?: GEXSnapshot | null): string {
 export function formatPercent(value: number, decimals: number = 2): string {
   const sign = value >= 0 ? '+' : '';
   return `${sign}${value.toFixed(decimals)}%`;
-}
-
-/**
- * Get regime color class based on regime type.
- */
-export function getRegimeColor(regime: string): string {
-  switch (regime) {
-    case 'short_gamma':
-      return 'text-red-600';
-    case 'long_gamma':
-      return 'text-green-600';
-    default:
-      return 'text-yellow-600';
-  }
-}
-
-/**
- * Get regime background color class.
- */
-export function getRegimeBackgroundColor(regime: string): string {
-  switch (regime) {
-    case 'short_gamma':
-      return 'bg-red-50 border-red-200';
-    case 'long_gamma':
-      return 'bg-green-50 border-green-200';
-    default:
-      return 'bg-yellow-50 border-yellow-200';
-  }
 }
 
 /**

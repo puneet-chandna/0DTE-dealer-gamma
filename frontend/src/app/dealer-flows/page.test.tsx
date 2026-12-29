@@ -63,14 +63,6 @@ vi.mock('@/hooks/useDashboardData', () => ({
   useDashboardData: mockUseDashboardData,
 }));
 
-vi.mock('@/components/ui/NavBar', () => ({
-  NavBar: () => <div>NavBar</div>,
-}));
-
-vi.mock('@/components/ui/PageShell', () => ({
-  PageShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
-}));
-
 vi.mock('@/components/dashboard', () => ({
   HiddenFlowsPanel: ({ data }: { data?: { net_hidden_flow?: number } | null }) => (
     <div>
@@ -82,7 +74,12 @@ vi.mock('@/components/dashboard', () => ({
   HedgingCascadeSimulator: () => <div>Hedging Cascade Simulator</div>,
 }));
 
+const wide = vi.hoisted(() => ({ matches: false }));
+vi.mock('@/hooks/useMediaQuery', () => ({ ROOMY_SCREEN: '', useMediaQuery: () => wide.matches }));
+vi.mock('@/hooks/useRefresh', () => ({ useRefresh: () => vi.fn() }));
+
 vi.mock('@/components/charts', () => ({
+  ChartErrorBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
   MomentumGauge: ({ data }: { data?: { call_intensity?: number } | null }) => (
     <div>
       Momentum Gauge
@@ -94,6 +91,7 @@ vi.mock('@/components/charts', () => ({
 
 describe('DealerFlowsPage source label', () => {
   afterEach(() => {
+    wide.matches = false;
     mockUseDashboardData.mockReset();
     mockUseDashboardData.mockImplementation(getDefaultDashboardData);
   });
@@ -125,14 +123,22 @@ describe('DealerFlowsPage source label', () => {
 
   it('selects and focuses model tabs with arrow keys', () => {
     render(<DealerFlowsPage />);
-    const first = screen.getByRole('tab', { name: /GEX concentration/i });
+    const first = screen.getByRole('tab', { name: 'Strikes' });
     expect(first).toHaveAttribute('aria-selected', 'true');
     fireEvent.keyDown(first, { key: 'ArrowRight' });
-    const second = screen.getByRole('tab', { name: /cascade scenario/i });
+    const second = screen.getByRole('tab', { name: 'What if price moves' });
     expect(second).toHaveAttribute('aria-selected', 'true');
     expect(second).toHaveFocus();
     expect(first).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', second.id);
+  });
+
+  it('shows every model at once, without tabs, when the window has room', () => {
+    wide.matches = true;
+    render(<DealerFlowsPage />);
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    for (const model of ['Gamma Magnet Field', 'Hedging Cascade Simulator', 'Gamma Decay Clock']) expect(screen.getByText(model)).toBeInTheDocument();
+    expect(screen.getByText(/no time, volatility or activity estimates/i)).toBeInTheDocument();
   });
 
   it('treats a zero Hawkes state as valid neutral flow data', () => {
@@ -158,10 +164,10 @@ describe('DealerFlowsPage source label', () => {
     });
 
     render(<DealerFlowsPage />);
-    fireEvent.click(screen.getByRole('tab', { name: /flow proxy/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Quiet flows' }));
 
-    expect(screen.getByText(/snapshot imbalance proxy is balanced/i)).toBeInTheDocument();
-    expect(screen.getByText(/heuristic confidence: 0%.*changed contracts: 0/i)).toBeInTheDocument();
+    expect(screen.getByText('Calls and puts were balanced and quiet.')).toBeInTheDocument();
+    expect(screen.getByText(/Momentum Gauge 0/)).toBeInTheDocument();
   });
 
   it('discloses when analytics were backfilled synthetically for a replay capture', () => {
@@ -171,18 +177,19 @@ describe('DealerFlowsPage source label', () => {
       gexData: {
         ...baseData.gexData,
         metrics: { ...baseData.gexData.metrics, advanced_analytics_synthetic: true },
+        advanced_analytics: { charm_vanna: { charm_flow: 1, vanna_flow: 1, net_hidden_flow: 2, charm_by_strike: {}, vanna_by_strike: {} }, hawkes: null, smoothed_net_gex: null },
       } as GEXSnapshot,
     });
 
     render(<DealerFlowsPage />);
-    fireEvent.click(screen.getByRole('tab', { name: /flow proxy/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Quiet flows' }));
 
     expect(screen.getByText(/backfilled analytics:/i)).toBeInTheDocument();
   });
 
   it('does not show the backfilled analytics note for regular captures', () => {
     render(<DealerFlowsPage />);
-    fireEvent.click(screen.getByRole('tab', { name: /flow proxy/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Quiet flows' }));
 
     expect(screen.queryByText(/backfilled analytics:/i)).not.toBeInTheDocument();
   });
@@ -207,9 +214,9 @@ describe('DealerFlowsPage source label', () => {
     });
 
     render(<DealerFlowsPage />);
-    fireEvent.click(screen.getByRole('tab', { name: /flow proxy/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Quiet flows' }));
 
-    expect(screen.getByText(/balanced, but hawkes intensities are elevated on both sides/i)).toBeInTheDocument();
+    expect(screen.getByText('Calls and puts were balanced, but both busy.')).toBeInTheDocument();
   });
 
   it('passes demo fallback analytics through to the hidden-flow panels', () => {
@@ -238,7 +245,7 @@ describe('DealerFlowsPage source label', () => {
     });
 
     render(<DealerFlowsPage />);
-    fireEvent.click(screen.getByRole('tab', { name: /flow proxy/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Quiet flows' }));
 
     expect(screen.getByText(/Hidden Flows Panel 8000000/)).toBeInTheDocument();
     expect(screen.getByText(/Momentum Gauge 0.33/)).toBeInTheDocument();
@@ -263,8 +270,8 @@ describe('DealerFlowsPage source label', () => {
       } as GEXSnapshot,
     });
     render(<DealerFlowsPage />);
-    fireEvent.click(screen.getByRole('tab', { name: /flow proxy/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Quiet flows' }));
     expect(document.body.textContent).not.toContain('NaN');
-    expect(screen.getAllByText(/Squeeze score: 0 \/ 100/i).length).toBeGreaterThan(0);
+    expect(screen.getByText('Calls were busier than puts.')).toBeInTheDocument();
   });
 });

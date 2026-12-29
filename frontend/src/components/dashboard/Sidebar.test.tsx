@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Sidebar } from './Sidebar';
-import type { GEXSnapshot, RegimeData } from '@/types';
+import { useOverlayStore } from '@/stores/overlayStore';
+import type { GEXSnapshot } from '@/types';
 
 const sampleGex: GEXSnapshot = {
   timestamp: '2026-03-30T16:00:00Z',
@@ -15,15 +15,6 @@ const sampleGex: GEXSnapshot = {
   dominant_strike: 5575,
   gex_by_strike: {},
   metrics: {},
-};
-
-const sampleRegime: RegimeData = {
-  timestamp: sampleGex.timestamp,
-  regime: 'long_gamma',
-  net_gex: sampleGex.net_gex,
-  net_gex_billions: 1.5,
-  description: 'Dealers are long gamma',
-  color: 'green',
 };
 
 const storeState = vi.hoisted(() => ({
@@ -51,19 +42,6 @@ vi.mock('@/hooks/useAnalyticsData', () => ({
   }),
 }));
 
-vi.mock('@/components/ui', () => ({
-  MetricCard: ({ label, value }: { label: string; value: string }) => (
-    <div>{label}: {value}</div>
-  ),
-  Card: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CardContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Skeleton: () => <div>Skeleton</div>,
-}));
-
-vi.mock('@/components/charts', () => ({
-  RegimeIndicator: () => <div>Regime Indicator</div>,
-}));
-
 describe('Sidebar layout variants', () => {
   beforeEach(() => {
     storeState.state = {
@@ -77,64 +55,39 @@ describe('Sidebar layout variants', () => {
     };
   });
 
-  it('shows one inspector with exposure, controls and calculation limits', () => {
-    const { container } = render(
-      <Sidebar
-        layout="stack"
-        gexData={sampleGex}
-        regimeData={sampleRegime}
-      />
-    );
+  it('shows the readings, the alert and what the numbers assume', () => {
+    render(<Sidebar gexData={sampleGex} />);
+    const readings = screen.getByRole('region', { name: 'Current readings' });
+    expect(readings).toHaveTextContent('Net GEX+$1.50B');
+    expect(readings).toHaveTextContent('Puts−$500M');
+    expect(readings).toHaveTextContent('Risk-free rate4.75%');
+    expect(screen.getByText(/dealers are long calls and short puts/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Method and limits' }));
+    expect(useOverlayStore.getState().open).toBe('help');
+  });
 
-    expect(screen.getByText(/exposure breakdown/i)).toBeInTheDocument();
-    expect(container.firstChild).toHaveClass('inspector');
-    expect(screen.getByText(/model assumptions/i)).toBeInTheDocument();
-    expect(screen.queryByText(/pages/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /analytics/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /dealer flows/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /backtest/i })).not.toBeInTheDocument();
+  it('shows dashes rather than zeros before a capture arrives', () => {
+    render(<Sidebar />);
+    expect(screen.getByRole('region', { name: 'Current readings' })).toHaveTextContent('Net GEX—Calls—Puts—');
   });
 
   it('labels zero gamma as below range when no in-range crossing exists', () => {
-    render(
-      <Sidebar
-        layout="stack"
-        gexData={{
-          ...sampleGex,
-          zero_gamma_level: 5200,
-          spot_price: 6420,
-          dominant_strike: 6400,
-          metrics: {
-            zero_gamma_crossing_found: false,
-            zero_gamma_relation: 'below_range',
-          },
-        }}
-        regimeData={sampleRegime}
-      />
-    );
-
+    render(<Sidebar gexData={{
+      ...sampleGex, zero_gamma_level: 5200, spot_price: 6420, dominant_strike: 6400,
+      metrics: { zero_gamma_crossing_found: false, zero_gamma_relation: 'below_range' },
+    }} />);
     expect(screen.getByText(/below sampled range/i)).toBeInTheDocument();
+    expect(screen.queryByText('5,200.00')).not.toBeInTheDocument();
   });
 
-  it('names the sidebar toggle and exposes its expanded state', () => {
-    const { rerender } = render(<Sidebar />);
-    const toggle = screen.getByRole('button', { name: /collapse sidebar/i });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(toggle);
-    expect(storeState.state.toggleSidebar).toHaveBeenCalledOnce();
-
-    storeState.state.isSidebarOpen = false;
-    rerender(<Sidebar isLoading />);
-    expect(screen.getByRole('button', { name: /expand sidebar/i })).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('labels the alert threshold in dollar billions and exposes the selected refresh interval', () => {
-    render(<Sidebar />);
-    const threshold = screen.getByRole('slider', { name: /alert threshold \(\$b\)/i });
-    expect(threshold).toHaveAttribute('aria-valuetext', '1.50 billion dollars');
-    fireEvent.change(threshold, { target: { value: '2' } });
+  it('takes the alert in billions and says when net GEX is past it on either side', () => {
+    const { rerender } = render(<Sidebar gexData={sampleGex} />);
+    fireEvent.change(screen.getByRole('spinbutton', { name: /alert when net gex passes/i }), { target: { value: '2' } });
     expect(storeState.state.setAlertThreshold).toHaveBeenCalledWith(2);
-    expect(screen.getByRole('button', { name: '10s' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '5s' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('status')).toHaveTextContent('Net GEX is past your limit');
+    rerender(<Sidebar gexData={{ ...sampleGex, net_gex: -1.6e9 }} />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    rerender(<Sidebar gexData={{ ...sampleGex, net_gex: 1.4e9 }} />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

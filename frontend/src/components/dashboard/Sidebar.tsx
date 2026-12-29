@@ -1,30 +1,42 @@
 'use client';
 
 import { memo, useId } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useRiskFreeRate } from '@/hooks/useAnalyticsData';
+import { formatGEX, formatLevel, formatZeroGammaStatus, formatZeroGammaValue, hasZeroGammaCrossing } from '@/lib/utils';
+import { useOverlayStore } from '@/stores/overlayStore';
 import { useUIStore } from '@/stores/uiStore';
-import { MetricsPanel } from './MetricsPanel';
-import type { GEXSnapshot, RegimeData } from '@/types';
+import type { GEXSnapshot } from '@/types';
 
-interface SidebarProps { gexData?: GEXSnapshot | null; regimeData?: RegimeData | null; isLoading?: boolean; layout?: 'rail' | 'stack' }
-function SidebarComponent({ gexData, isLoading = false }: SidebarProps) {
-  const thresholdId = useId();
-  const { isSidebarOpen, toggleSidebar, alertThreshold, setAlertThreshold, refreshInterval, setAutoRefresh, autoRefreshEnabled } = useUIStore();
-  return <aside className={`inspector research-panel ${isSidebarOpen ? '' : 'collapsed'}`} aria-label="Research inspector">
-    <div className="inspector-heading">
-      {isSidebarOpen && <h2>Inspector</h2>}
-      <button type="button" className="control-button" onClick={toggleSidebar} aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={isSidebarOpen}>{isSidebarOpen ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}</button>
-    </div>
-    {isSidebarOpen && <>
-      <section className="inspector-section"><h3>Exposure breakdown</h3><MetricsPanel data={gexData} isLoading={isLoading} /></section>
-      <section className="inspector-section space-y-4"><h3>Monitoring</h3>
-        <div><label htmlFor={thresholdId}>Alert Threshold ($B)</label><div className="mt-2 flex items-center gap-3"><input id={thresholdId} type="range" min="0.5" max="3" step="0.25" value={alertThreshold} aria-valuetext={`${alertThreshold.toFixed(2)} billion dollars`} onChange={e => setAlertThreshold(Number(e.target.value))} className="min-w-0 flex-1 accent-blue-400" /><span className="tabular-nums">{alertThreshold.toFixed(2)}B</span></div>
-          {gexData && Math.abs(gexData.net_gex / 1e9) >= alertThreshold && <p className="mt-2 text-amber-300">Absolute GEX exceeds this visual alert threshold.</p>}
-        </div>
-        <div><p className="mb-2">Polling interval</p><div className="flex gap-1" role="group" aria-label="Polling interval">{[5, 10, 30, 60].map(seconds => <button type="button" key={seconds} className="control-button flex-1" aria-pressed={refreshInterval === seconds} onClick={() => setAutoRefresh(autoRefreshEnabled, seconds)}>{seconds}s</button>)}</div></div>
-      </section>
-      <section className="inspector-section"><h3>Model assumptions</h3><p>Baseline inventory: calls positive, puts negative. Open interest does not identify dealer positions.</p><details className="source-details mt-3"><summary>Calculation & source limits</summary><p>GEX is hedge notional per 1% spot move. Zero gamma holds each contract’s IV fixed. Daily open interest and provider quote timestamps can differ; capture time does not establish quote freshness.</p></details></section>
-    </>}
+function Readings({ data }: { data: GEXSnapshot | null }) {
+  const { data: rate } = useRiskFreeRate();
+  return <dl className="readings">
+    <dt className="lead">Net GEX</dt><dd className="lead">{data ? formatGEX(data.net_gex) : '—'}</dd>
+    <dt>Calls</dt><dd>{data ? formatGEX(data.total_call_gex) : '—'}</dd>
+    <dt>Puts</dt><dd>{data ? formatGEX(data.total_put_gex) : '—'}</dd>
+    <dt>Zero gamma</dt><dd title={data ? formatZeroGammaStatus(data) : undefined}>{data ? (hasZeroGammaCrossing(data) ? formatZeroGammaValue(data) : formatZeroGammaStatus(data)) : '—'}</dd>
+    <dt>Largest strike</dt><dd>{data?.dominant_strike ? formatLevel(data.dominant_strike, 0) : '—'}</dd>
+    <dt>Risk-free rate</dt><dd>{rate ? `${rate.rate_pct.toFixed(2)}%${rate.is_fallback ? ' (default)' : ''}` : '—'}</dd>
+  </dl>;
+}
+
+function SidebarComponent({ gexData = null }: { gexData?: GEXSnapshot | null }) {
+  const alertId = useId();
+  const { alertThreshold, setAlertThreshold } = useUIStore();
+  const show = useOverlayStore((state) => state.show);
+  const beyond = gexData !== null && alertThreshold > 0 && Math.abs(gexData.net_gex) >= alertThreshold * 1e9;
+
+  return <aside className="side" aria-label="Readings">
+    <section aria-label="Current readings"><Readings data={gexData} /></section>
+    <section>
+      <label htmlFor={alertId}>Alert when net GEX passes ($B, either way)</label>
+      <input id={alertId} className="field" type="number" min="0" step="0.5" value={alertThreshold} onChange={(event) => setAlertThreshold(Math.max(0, Number(event.target.value)))} />
+      {beyond && <p role="status" className="notice small">Net GEX is past your limit</p>}
+    </section>
+    <section className="last">
+      <h2>What this assumes</h2>
+      <p className="prose">Dealers are long calls and short puts. Open interest does not show who holds what, so treat this as an estimate. <button type="button" className="textlink" onClick={() => show('help')}>Method and limits</button></p>
+    </section>
   </aside>;
 }
+
 export const Sidebar = memo(SidebarComponent);
