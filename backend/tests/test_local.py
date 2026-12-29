@@ -1,10 +1,12 @@
 """The single server behind the installed app."""
 
+import contextlib
 import json
 import os
 import socket
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -23,6 +25,11 @@ def _get(address: str, host: str | None = None) -> tuple[int, str]:
             return response.status, response.read().decode()
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode()
+
+
+def _ask(address: str) -> None:
+    with contextlib.suppress(OSError):
+        _get(address)
 
 
 @pytest.mark.parametrize(
@@ -75,9 +82,10 @@ def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
         f"local.web_dir = lambda: Path({str(web)!r}); local.main(sys.argv[1:])"
     )
     command = [sys.executable, "-c", program, "--with-parent", "--data-dir", str(data)]
-    environment = {**os.environ, "HTTPS_PROXY": "http://127.0.0.1:9"}  # No market data from here.
+    market = socket.create_server((local.HOST, 0))  # Market data that never answers.
+    environment = {**os.environ, "HTTPS_PROXY": f"http://{local.HOST}:{market.getsockname()[1]}"}
 
-    with subprocess.Popen(
+    with market, subprocess.Popen(
         [*command, "--port", "0"],
         cwd=BACKEND_DIR,
         env=environment,
@@ -106,8 +114,14 @@ def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
             )
             assert second.stdout.strip() == f"Already running at {address}"
 
-            server.stdin.close()
-            assert server.wait(timeout=20) == 0
+            # Closing must not wait for data that is still on its way.
+            threading.Thread(target=_ask, args=(f"{address}/api/data/spot-price",), daemon=True).start()
+            market.settimeout(20)
+            connection, _ = market.accept()
+            with connection:
+                assert _get(f"{address}/health")[0] == 200
+                server.stdin.close()
+                assert server.wait(timeout=8) == 0
             assert not (data / local.ADDRESS_NAME).exists()
             with local.own(data) as released:
                 assert released

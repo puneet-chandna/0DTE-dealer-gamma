@@ -130,6 +130,9 @@ function checkForUpdates() {
   void autoUpdater.checkForUpdatesAndNotify().catch(() => {});
 }
 
+// Macs ignore capitals in file names, so the default folder would be the one that holds the captures.
+app.setPath('userData', path.join(app.getPath('appData'), 'rehedge-desktop'));
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

@@ -6,6 +6,7 @@ The `rehedge` command and the desktop app both start here.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import os
@@ -151,12 +152,25 @@ def migrate() -> None:
     command.upgrade(config, "head")
 
 
-def stop_with_parent(server) -> None:
+def leave_soon(data_dir: Path) -> None:
+    """Market data can take half a minute to answer. Once asked to stop, nobody needs it."""
+
+    def leave() -> None:
+        (data_dir / ADDRESS_NAME).unlink(missing_ok=True)
+        os._exit(0)
+
+    limit = threading.Timer(3, leave)
+    limit.daemon = True
+    limit.start()
+
+
+def stop_with_parent(server, data_dir: Path) -> None:
     """Stop when the program that started this one goes away, even if it crashed."""
 
     def wait() -> None:
         while sys.stdin.buffer.read(1):
             pass
+        leave_soon(data_dir)
         server.should_exit = True
 
     threading.Thread(target=wait, daemon=True).start()
@@ -206,11 +220,18 @@ def main(argv: list[str] | None = None) -> None:
             if not options.no_open:
                 webbrowser.open(address)
 
-    server = Server(uvicorn.Config(app, log_config=None, access_log=False))
+        def handle_exit(self, sig, frame) -> None:
+            leave_soon(data_dir)
+            super().handle_exit(sig, frame)
+
+    server = Server(
+        uvicorn.Config(app, log_config=None, access_log=False, timeout_graceful_shutdown=1)
+    )
     if options.with_parent:
-        stop_with_parent(server)
+        stop_with_parent(server, data_dir)
     with claim:
-        server.run(sockets=[listener])
+        with contextlib.suppress(KeyboardInterrupt):  # Ctrl+C is how people stop it.
+            server.run(sockets=[listener])
         (data_dir / ADDRESS_NAME).unlink(missing_ok=True)
 
 

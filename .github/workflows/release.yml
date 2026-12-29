@@ -137,7 +137,8 @@ jobs:
           screencapture -x window.png
           kill %1
           wait %1 || true
-          [ ! -e "$address" ] # The server it started has closed too.
+          # The server it started has closed too.
+          [ ! -e "$address" ] || { tail -30 "$(dirname "$address")/rehedge.log"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'macOS'
         with: { name: "window-${{ matrix.arch }}", path: desktop/window.png, retention-days: 7 }
