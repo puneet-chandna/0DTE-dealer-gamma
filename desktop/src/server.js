@@ -46,4 +46,19 @@ function startServer(program, args, { onExit = () => {}, timeout = 180_000 } = {
   return { ready, stop };
 }
 
-module.exports = { startServer };
+/** Calls back once when a server started by another copy has stopped answering. Returns a way to stop watching. */
+function watchShared(address, onGone, { every = 5000, misses = 3 } = {}) {
+  let missed = 0;
+  let timer = null;
+  let watching = true;
+  const check = async () => {
+    const answered = await fetch(`${address}/health`, { signal: AbortSignal.timeout(every) }).then((reply) => reply.ok, () => false);
+    if (!watching) return;
+    missed = answered ? 0 : missed + 1;
+    if (missed >= misses) { watching = false; onGone(); } else timer = setTimeout(check, every);
+  };
+  timer = setTimeout(check, every);
+  return () => { watching = false; clearTimeout(timer); };
+}
+
+module.exports = { startServer, watchShared };

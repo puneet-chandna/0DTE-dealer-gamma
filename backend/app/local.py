@@ -12,10 +12,12 @@ import os
 import socket
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import IO
 
 from app.version import APP_ID, APP_VERSION
 
@@ -23,6 +25,8 @@ HOST = "127.0.0.1"
 DEFAULT_PORT = 8733
 LOG_NAME = "odte.log"
 DATABASE_NAME = "captures.db"
+LOCK_NAME = "server.lock"
+ADDRESS_NAME = "server.address"
 PACKAGE_DIR = Path(__file__).resolve().parent
 
 
@@ -53,13 +57,53 @@ def migrations_dir() -> Path:
     return _first_existing(PACKAGE_DIR / "migrations", PACKAGE_DIR.parent / "alembic")
 
 
-def running_app(port: int) -> bool:
-    """Whether this app, and not some other program, already answers on the port."""
+def own(data_dir: Path) -> IO[bytes] | None:
+    """Claim the data folder, or None while another copy has it.
+
+    The system releases the claim when the process ends, even after a crash.
+    """
+    lock = (data_dir / LOCK_NAME).open("a+b")
     try:
-        with urllib.request.urlopen(f"http://{HOST}:{port}/health", timeout=2) as response:
-            return json.load(response).get("app") == APP_ID
+        if sys.platform == "win32":
+            import msvcrt
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None
+    return lock
+
+
+def answering_address(data_dir: Path) -> str | None:
+    """Where the copy that has this data folder can be reached, once it is ready."""
+    try:
+        address = (data_dir / ADDRESS_NAME).read_text().strip()
+        with urllib.request.urlopen(f"{address}/health", timeout=2) as response:
+            return address if json.load(response).get("app") == APP_ID else None
     except (OSError, ValueError, AttributeError):
-        return False
+        return None
+
+
+def own_or_join(data_dir: Path, timeout: float = 120) -> IO[bytes] | str:
+    """Claim the data folder, or give the address of the copy already using it.
+
+    Two servers on one folder would both record captures into the same database.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        if lock := own(data_dir):
+            (data_dir / ADDRESS_NAME).unlink(missing_ok=True)
+            return lock
+        if address := answering_address(data_dir):
+            return address
+        if time.monotonic() > deadline:
+            raise SystemExit(f"Another copy is using {data_dir} but does not answer. Close it first.")
+        time.sleep(0.5)
 
 
 def open_socket(port: int) -> socket.socket:
@@ -79,7 +123,6 @@ def open_socket(port: int) -> socket.socket:
 
 def configure(data_dir: Path) -> None:
     """Point the server at this user's files. Must run before app.main is imported."""
-    data_dir.mkdir(parents=True, exist_ok=True)
     os.chdir(data_dir)  # An optional .env here holds provider keys.
     os.environ.setdefault("ENVIRONMENT", "local")
     os.environ.setdefault("DEBUG", "false")
@@ -128,14 +171,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--version", action="version", version=APP_VERSION)
     options = parser.parse_args(argv)
 
-    address = f"http://{HOST}:{options.port}"
-    if running_app(options.port):
-        print(f"Already running at {address}", flush=True)
+    data_dir = options.data_dir.expanduser().resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    claim = own_or_join(data_dir)
+    if isinstance(claim, str):
+        print(f"Already running at {claim}", flush=True)
         if not options.no_open:
-            webbrowser.open(address)
+            webbrowser.open(claim)
         return
 
-    data_dir = options.data_dir.expanduser().resolve()
     first = "" if (data_dir / DATABASE_NAME).exists() else ". The first start can take a minute"
     print(f"Starting 0DTE Research{first}", flush=True)
     configure(data_dir)
@@ -151,6 +195,7 @@ def main(argv: list[str] | None = None) -> None:
     class Server(uvicorn.Server):
         async def startup(self, sockets=None) -> None:
             await super().startup(sockets=sockets)
+            (data_dir / ADDRESS_NAME).write_text(address)
             print(f"Ready at {address}", flush=True)
             if options.with_parent:
                 return
@@ -162,7 +207,9 @@ def main(argv: list[str] | None = None) -> None:
     server = Server(uvicorn.Config(app, log_config=None, access_log=False))
     if options.with_parent:
         stop_with_parent(server)
-    server.run(sockets=[listener])
+    with claim:
+        server.run(sockets=[listener])
+        (data_dir / ADDRESS_NAME).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

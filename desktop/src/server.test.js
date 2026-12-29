@@ -2,7 +2,8 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { startServer } = require('./server');
+const http = require('node:http');
+const { startServer, watchShared } = require('./server');
 
 const run = (code, options) => startServer(process.execPath, ['-e', code, '--'], options);
 const UNTIL_CLOSED = "process.stdin.resume().on('end', () => process.exit(0));";
@@ -33,4 +34,19 @@ test('gives up on a server that never answers', async () => {
 
 test('reports a missing program', async () => {
   await assert.rejects(startServer('/no/such/program', []).ready, /ENOENT/);
+});
+
+test('notices when a shared server closes, and not before', async () => {
+  const shared = http.createServer((_request, reply) => reply.end('{}'));
+  await new Promise((resolve) => shared.listen(0, '127.0.0.1', resolve));
+  let gone = 0;
+  let notice;
+  const noticed = new Promise((resolve) => { notice = resolve; });
+  watchShared(`http://127.0.0.1:${shared.address().port}`, () => { gone += 1; notice(); }, { every: 20 });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(gone, 0);
+  shared.close();
+  shared.closeAllConnections();
+  await noticed;
+  assert.equal(gone, 1);
 });

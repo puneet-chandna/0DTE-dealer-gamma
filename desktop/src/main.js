@@ -3,7 +3,7 @@
 const { app, BrowserWindow, Menu, screen, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { startServer } = require('./server');
+const { startServer, watchShared } = require('./server');
 const { fitWindow } = require('./windowState');
 
 const SOURCE = 'https://github.com/puneet-chandna/0DTE-dealer-gamma';
@@ -16,6 +16,7 @@ const PROGRAM = path.join(
 let window = null;
 let server = null;
 let address = null;
+let stopWatching = () => {};
 let quitting = false;
 
 function readState() {
@@ -34,6 +35,7 @@ function showStatus(problem) {
 
 async function connect({ restarted = false } = {}) {
   address = null;
+  stopWatching();
   await showStatus();
   const started = Date.now();
   server = startServer(PROGRAM, [], {
@@ -45,7 +47,10 @@ async function connect({ restarted = false } = {}) {
     },
   });
   try {
-    ({ address } = await server.ready);
+    const ready = await server.ready;
+    address = ready.address;
+    // The page came from a copy started with `odte`. When that one closes, start our own.
+    if (ready.shared) stopWatching = watchShared(address, () => { if (!quitting) void connect(); });
   } catch (error) {
     if (!quitting) await showStatus(error.message);
     return;
@@ -65,7 +70,7 @@ function guardNavigation(contents) {
     if (url === 'odte:retry') void server.stop().then(() => connect());
     else if (url.startsWith('https://')) void shell.openExternal(url);
   });
-  // The page can come from a copy started with `odte`. If that one has closed, start our own.
+  // A reload can find that server gone before the watch does.
   contents.on('did-fail-load', (_event, code, _reason, url, isMainFrame) => {
     const ABORTED = -3;
     if (isMainFrame && code !== ABORTED && address && url.startsWith(address) && !quitting) void connect();

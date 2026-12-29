@@ -50,11 +50,19 @@ def test_a_taken_port_falls_back_to_a_free_one():
             assert listener.getsockname()[1] != port
 
 
+def test_a_silent_copy_is_reported_instead_of_joined(tmp_path):
+    with local.own(tmp_path):
+        assert local.own(tmp_path) is None
+        (tmp_path / local.ADDRESS_NAME).write_text("http://127.0.0.1:9")
+        with pytest.raises(SystemExit, match="does not answer"):
+            local.own_or_join(tmp_path, timeout=0)
+
+
 def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
     web = tmp_path / "web"
     (web / "dashboard").mkdir(parents=True)
     (web / "dashboard" / "index.html").write_text("the page")
-    data = tmp_path / "data"
+    data = tmp_path / "100% mine"
     program = (
         "import sys; from pathlib import Path; from app import local; "
         f"local.web_dir = lambda: Path({str(web)!r}); local.main(sys.argv[1:])"
@@ -72,7 +80,6 @@ def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
     ) as server:
         try:
             address = next(line for line in server.stdout if line.startswith("Ready at")).split()[-1]
-            port = address.rsplit(":", 1)[1]
 
             assert _get(f"{address}/dashboard/") == (200, "the page")
             status, health = _get(f"{address}/health")
@@ -82,7 +89,8 @@ def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
             assert (data / "captures.db").exists()
 
             second = subprocess.run(
-                [*command, "--port", port, "--no-open"],
+                # A different port must not start a second recorder on the same captures.
+                [*command, "--port", "0", "--no-open"],
                 cwd=BACKEND_DIR,
                 env=environment,
                 capture_output=True,
@@ -93,5 +101,8 @@ def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
 
             server.stdin.close()
             assert server.wait(timeout=20) == 0
+            assert not (data / local.ADDRESS_NAME).exists()
+            with local.own(data) as released:
+                assert released
         finally:
             server.kill()

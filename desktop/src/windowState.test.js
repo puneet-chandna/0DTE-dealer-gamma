@@ -18,6 +18,11 @@ test('comes back to the main screen when the other one was unplugged', () => {
   assert.equal(maximized, true);
 });
 
+test('moves a window whose title bar would be off every screen', () => {
+  const { bounds } = fitWindow({ x: 100, y: -700, width: 1600, height: 1000 }, [hd], hd);
+  assert.ok(bounds.y >= 0);
+});
+
 test('first run leaves room on an ultrawide and ignores a damaged file', () => {
   const { bounds, maximized } = fitWindow({ x: 'left' }, [wide], wide);
   assert.deepEqual(bounds, { x: 2688, y: 140, width: 3584, height: 1120 });

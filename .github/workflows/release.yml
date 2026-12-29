@@ -130,7 +130,7 @@ jobs:
 
   release:
     needs: [package, desktop]
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

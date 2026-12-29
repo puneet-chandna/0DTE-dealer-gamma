@@ -84,7 +84,7 @@ These work from version 0.9.0 on. Everything runs on your own computer, and capt
 curl -fsSL https://raw.githubusercontent.com/puneet-chandna/0DTE-dealer-gamma/main/scripts/install.sh | sh -s -- --desktop
 ```
 
-On Ubuntu and Debian it then updates with the rest of the system through `sudo apt update && sudo apt upgrade`. You can also download it from the [releases page](https://github.com/puneet-chandna/0DTE-dealer-gamma/releases).
+On Ubuntu and Debian, releases signed for apt then update with the rest of the system through `sudo apt update && sudo apt upgrade`. The installer says when it adds that update source; if it does not, run it again to update. You can also download it from the [releases page](https://github.com/puneet-chandna/0DTE-dealer-gamma/releases).
 
 **In your browser**, on any system. This installs the `odte` command, which starts the app and opens it:
 
