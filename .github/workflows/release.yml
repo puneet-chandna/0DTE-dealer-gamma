@@ -69,7 +69,7 @@ jobs:
           # The oldest supported Ubuntu, so the app also runs on newer systems.
           - { os: ubuntu-22.04, arch: x64 }
           - { os: ubuntu-22.04-arm, arch: arm64 }
-          - { os: macos-14, arch: arm64 }
+          - { os: macos-15, arch: arm64 }
           - { os: macos-15-intel, arch: x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
