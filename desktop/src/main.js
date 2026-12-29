@@ -17,6 +17,7 @@ let window = null;
 let server = null;
 let address = null;
 let stopWatching = () => {};
+let connecting = false;
 let quitting = false;
 
 function readState() {
@@ -30,13 +31,18 @@ function saveState() {
 }
 
 function showStatus(problem) {
-  return window?.loadFile(path.join(__dirname, 'status.html'), problem ? { query: { problem } } : undefined);
+  return window?.loadFile(path.join(__dirname, 'status.html'), problem ? { query: { problem } } : undefined)
+    .catch((error) => console.error('Status page not shown:', error.message));
 }
 
 async function connect({ restarted = false } = {}) {
+  if (connecting) return;
+  connecting = true;
   address = null;
   stopWatching();
   await showStatus();
+  await server?.stop(); // The page can fail to load while our server still runs.
+  if (quitting) return;
   const started = Date.now();
   server = startServer(PROGRAM, [], {
     onExit: () => {
@@ -52,9 +58,11 @@ async function connect({ restarted = false } = {}) {
     // The page came from a copy started with `odte`. When that one closes, start our own.
     if (ready.shared) stopWatching = watchShared(address, () => { if (!quitting) void connect(); });
   } catch (error) {
+    connecting = false;
     if (!quitting) await showStatus(error.message);
     return;
   }
+  connecting = false;
   await window?.loadURL(`${address}/dashboard/`).catch(() => {}); // did-fail-load handles this.
 }
 
@@ -67,7 +75,7 @@ function guardNavigation(contents) {
   contents.on('will-navigate', (event, url) => {
     if (address && new URL(url).origin === address) return;
     event.preventDefault();
-    if (url === 'odte:retry') void server.stop().then(() => connect());
+    if (url === 'odte:retry') void connect();
     else if (url.startsWith('https://')) void shell.openExternal(url);
   });
   // A reload can find that server gone before the watch does.

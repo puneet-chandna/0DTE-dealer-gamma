@@ -20,7 +20,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# A bare % means something else to the config parser, and a folder name can hold one.
+# A bare % means something else to the config parser, and a password or a path can hold one.
 config.set_main_option("sqlalchemy.url", get_database_url().replace("%", "%%"))
 target_metadata = Base.metadata
 

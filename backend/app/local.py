@@ -102,7 +102,7 @@ def own_or_join(data_dir: Path, timeout: float = 120) -> IO[bytes] | str:
         if address := answering_address(data_dir):
             return address
         if time.monotonic() > deadline:
-            raise SystemExit(f"Another copy is using {data_dir} but does not answer. Close it first.")
+            raise SystemExit(f"Another copy is using {data_dir} but is not ready. Wait for it, or close it.")
         time.sleep(0.5)
 
 
@@ -114,6 +114,7 @@ def open_socket(port: int) -> socket.socket:
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             listener.bind((HOST, candidate))
+            listener.listen()  # Until this, another copy starting now could take the same port.
         except OSError:
             listener.close()
             continue
@@ -126,7 +127,8 @@ def configure(data_dir: Path) -> None:
     os.chdir(data_dir)  # An optional .env here holds provider keys.
     os.environ.setdefault("ENVIRONMENT", "local")
     os.environ.setdefault("DEBUG", "false")
-    os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{(data_dir / DATABASE_NAME).as_posix()}"
+    # Relative to the data folder, whose own name could hold characters that mean something in a URL.
+    os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{DATABASE_NAME}"
     os.environ["WEB_DIR"] = str(web_dir())
     os.environ.setdefault("NUMBA_CACHE_DIR", str(data_dir / "cache"))
     logging.basicConfig(

@@ -2,16 +2,19 @@
 
 const { spawn } = require('node:child_process');
 
+const APP_ID = '0dte-research';
 const READY = /(?:Ready|Already running) at (http:\/\/127\.0\.0\.1:\d+)/;
 
 /**
  * Starts the bundled server and resolves with its address.
  * It watches our end of its input, so it stops with this app even if the app crashes.
+ * `onExit` is for a server that stops by itself, not one that was asked to.
  */
 function startServer(program, args, { onExit = () => {}, timeout = 180_000 } = {}) {
   const child = spawn(program, [...args, '--with-parent', '--no-open'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   let output = '';
   let address = null;
+  let stopping = false;
   let shared = false; // Another copy already serves the page, so ours steps aside and exits.
 
   const ready = new Promise((resolve, reject) => {
@@ -32,14 +35,15 @@ function startServer(program, args, { onExit = () => {}, timeout = 180_000 } = {
     child.on('exit', (code) => {
       clearTimeout(timer);
       if (!address) fail(`The data server stopped while starting (code ${code}).`);
-      else if (!shared) onExit(code);
+      else if (!shared && !stopping) onExit(code);
     });
   });
 
   const stop = () => new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) return resolve();
+    stopping = true;
+    if (child.exitCode !== null || child.signalCode !== null) return resolve(child.exitCode);
     const force = setTimeout(() => child.kill('SIGKILL'), 8000);
-    child.once('exit', () => { clearTimeout(force); resolve(); });
+    child.once('exit', (code) => { clearTimeout(force); resolve(code); });
     child.stdin.end();
   });
 
@@ -52,7 +56,9 @@ function watchShared(address, onGone, { every = 5000, misses = 3 } = {}) {
   let timer = null;
   let watching = true;
   const check = async () => {
-    const answered = await fetch(`${address}/health`, { signal: AbortSignal.timeout(every) }).then((reply) => reply.ok, () => false);
+    // Another program can take the port once the server has closed, so ask who answers.
+    const answered = await fetch(`${address}/health`, { signal: AbortSignal.timeout(every) })
+      .then((reply) => reply.json()).then((health) => health?.app === APP_ID, () => false);
     if (!watching) return;
     missed = answered ? 0 : missed + 1;
     if (missed >= misses) { watching = false; onGone(); } else timer = setTimeout(check, every);

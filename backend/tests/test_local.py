@@ -50,11 +50,18 @@ def test_a_taken_port_falls_back_to_a_free_one():
             assert listener.getsockname()[1] != port
 
 
+def test_two_copies_starting_together_get_different_ports():
+    with local.open_socket(0) as first:
+        port = first.getsockname()[1]
+        with local.open_socket(port) as second:
+            assert second.getsockname()[1] != port
+
+
 def test_a_silent_copy_is_reported_instead_of_joined(tmp_path):
     with local.own(tmp_path):
         assert local.own(tmp_path) is None
         (tmp_path / local.ADDRESS_NAME).write_text("http://127.0.0.1:9")
-        with pytest.raises(SystemExit, match="does not answer"):
+        with pytest.raises(SystemExit, match="is not ready"):
             local.own_or_join(tmp_path, timeout=0)
 
 
@@ -62,7 +69,7 @@ def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):
     web = tmp_path / "web"
     (web / "dashboard").mkdir(parents=True)
     (web / "dashboard" / "index.html").write_text("the page")
-    data = tmp_path / "100% mine"
+    data = tmp_path / "100% mine? #1"
     program = (
         "import sys; from pathlib import Path; from app import local; "
         f"local.web_dir = lambda: Path({str(web)!r}); local.main(sys.argv[1:])"

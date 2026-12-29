@@ -9,11 +9,16 @@ const run = (code, options) => startServer(process.execPath, ['-e', code, '--'],
 const UNTIL_CLOSED = "process.stdin.resume().on('end', () => process.exit(0));";
 
 test('gives the address and stops when asked', async () => {
-  let exit = null;
-  const server = run(`console.log('Starting');console.log('Ready at http://127.0.0.1:8733');${UNTIL_CLOSED}`, { onExit: (code) => { exit = code; } });
+  let exits = 0;
+  const server = run(`console.log('Starting');console.log('Ready at http://127.0.0.1:8733');${UNTIL_CLOSED}`, { onExit: () => { exits += 1; } });
   assert.deepEqual(await server.ready, { address: 'http://127.0.0.1:8733', shared: false });
-  await server.stop();
-  assert.equal(exit, 0);
+  assert.equal(await server.stop(), 0);
+  assert.equal(exits, 0, 'closing on request is not a crash');
+});
+
+test('reports a server that stops by itself', async () => {
+  const code = await new Promise((resolve) => run("console.log('Ready at http://127.0.0.1:8733');setTimeout(() => process.exit(5), 50)", { onExit: resolve }));
+  assert.equal(code, 5);
 });
 
 test('uses a server that is already running', async () => {
@@ -37,7 +42,8 @@ test('reports a missing program', async () => {
 });
 
 test('notices when a shared server closes, and not before', async () => {
-  const shared = http.createServer((_request, reply) => reply.end('{}'));
+  let answer = '{"app":"0dte-research"}';
+  const shared = http.createServer((_request, reply) => reply.end(answer));
   await new Promise((resolve) => shared.listen(0, '127.0.0.1', resolve));
   let gone = 0;
   let notice;
@@ -45,8 +51,9 @@ test('notices when a shared server closes, and not before', async () => {
   watchShared(`http://127.0.0.1:${shared.address().port}`, () => { gone += 1; notice(); }, { every: 20 });
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(gone, 0);
-  shared.close();
-  shared.closeAllConnections();
+  answer = '{"app":"something else"}'; // Another program has taken the port.
   await noticed;
   assert.equal(gone, 1);
+  shared.close();
+  shared.closeAllConnections();
 });
