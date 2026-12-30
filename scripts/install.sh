@@ -179,7 +179,7 @@ draw() {
         if (kind == "file" && whole > 0) {
           measured = size / whole
           passed = clock - began
-          if (clock != told) { told = clock; left = passed >= 3 && size > first ? "   " time(int((whole - size) * passed / (size - first)) + 1) : "" }
+          if (clock != told) { told = clock; left = passed >= 3 && first >= 0 && size > first ? "   " time(int((whole - size) * passed / (size - first)) + 1) : "" }
           detail = megabytes(size) " of " megabytes(whole) " MB" (size < whole ? left : "")
         } else if (kind == "apt") {
           # apt goes quiet while it unpacks the app, for up to a minute on a slow disk.

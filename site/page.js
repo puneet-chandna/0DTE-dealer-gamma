@@ -234,7 +234,8 @@ function frame(now) {
   const p = progress();
   // The picture scrolls away with its section but the ground doesn't, so the ground goes once it's covered.
   const cover = ease((p - 3.42) / 0.16);
-  const shown = cover < 1;
+  const covered = cover === 1 && picture.naturalWidth > 0; // A picture still loading covers nothing.
+  const shown = scrollY < layout.end && !covered;
   picture.style.opacity = cover;
   $('.above .words').style.opacity = ease((p - 2.8) / 0.2);
   document.body.classList.toggle('scrolled', scrollY > 40);
