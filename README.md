@@ -12,12 +12,12 @@
 
 When the S&P 500 moves, option dealers have to trade to stay hedged. Near some prices that trading slows the move down. Near others it speeds it up. Rehedge estimates which is which, strike by strike, and plots it beside the price. This is dealer gamma exposure (GEX) for same-day (0DTE) SPX options.
 
-Around it is a set of tools for studying the same market: charm and vanna flows, a Hawkes-style measure of call and put activity, the volatility smile, and backtests on sessions the app has recorded.
+Around it is a set of tools for studying the same market: a gamma map that prices every contract at every price and time left in the session, a Hawkes model of how fast calls and puts trade, the volatility smile, and backtests on sessions the app has recorded. Point at any name in the app to see what it means.
 
 Free for personal use. It runs on your own computer and needs no account.
 
 <p align="center">
-  <img src="assets/app.gif" alt="Rehedge in demo mode: reading strikes beside the day's price, moving the price to see what dealers would do, then the volatility smile." width="100%">
+  <img src="assets/app.gif" alt="Rehedge in demo mode: gamma by strike beside the day's price, a name explained by pointing at it, the gamma map followed to the close, then the volatility smile." width="100%">
 </p>
 
 ## Install
@@ -53,7 +53,7 @@ Market closed, or new to this? In the app, press <kbd>D</kbd> for demo data and 
 | Page | The question it answers |
 | :-- | :-- |
 | **Dashboard** | Where would hedging hold the price, and where would it push? Gamma by strike beside today's price, the zero-gamma level where it flips, and an alert when net GEX passes a level you set. |
-| **Dealer flows** | If the price moved 30 points, what would dealers have to buy or sell? And how much does the clock change that? It also shows what time and falling volatility would make dealers trade on their own (charm and vanna), and whether calls or puts are busier. |
+| **Dealer flows** | Where could the price go from here, and what would dealers have to trade on the way? The gamma map shows the rest of the session as time across and price up: blue where hedging would absorb a move, orange where it would push it along. Below it, a Hawkes model shows how fast calls and puts trade against their usual pace and how much of that is echo of earlier trades, and a curve shows what dealers would trade if the price stood still (charm). |
 | **Analytics** | What is the market paying for downside versus upside? The volatility smile and price history for SPY, QQQ and IWM. |
 | **Backtest** | Would trading the index on net GEX have worked? Test your own levels on days the app has recorded, with fees and slippage. |
 

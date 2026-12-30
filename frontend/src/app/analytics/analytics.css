@@ -62,6 +62,10 @@
   .analytics-page .readout { column-gap: 1rem; }
   .analytics-page .board .note { font-size: .93rem; }
 }
+@container analytics (min-width: 1100px) and (max-width: 1300px) {
+  .analytics-page .readout { column-gap: .75rem; font-size: .86rem; }
+  .analytics-page .readout .when { min-width: 10rem; }
+}
 @container analytics (max-width: 1100px) {
   /* Room for both rows from the start, so nothing moves when the source arrives. */
   .analytics-page .page-bar { min-height: 7.1rem; }

@@ -146,13 +146,16 @@ class DemoChain:
                 "net_gex": calls + puts,
                 "total_call_gex": calls,
                 "total_put_gex": puts,
-                "zero_gamma_level": self._zero_gamma(spots, years, volatility),
             }
         )
 
-    def _zero_gamma(self, spots: np.ndarray, years: np.ndarray, volatility: np.ndarray) -> np.ndarray:
-        """Return the nearest price where net GEX changes sign, or the price itself without one."""
+    def zero_gamma(self, spots: np.ndarray, years: np.ndarray) -> np.ndarray:
+        """Return the nearest price where net GEX changes sign, or the price itself without one.
+
+        This prices the chain at many levels, so ask only for moments that are shown.
+        """
         net, rows = self.calls - self.puts, np.arange(len(spots))
+        volatility = self.volatility(spots[:, None])
 
         def at(prices: np.ndarray) -> np.ndarray:
             return self.dollars(prices[:, None], years[:, None], volatility) @ net
@@ -315,22 +318,25 @@ class DemoDataService:
         )
 
         snapshots: list[GEXSnapshot] = []
-        for row_index, (timestamp, row) in enumerate(gex_data.iterrows()):
-            session = self._resolve_session(
-                symbol,
-                timestamp.astimezone(ET).date(),
-                anchor_snapshot=anchor_snapshot,
+        for day, rows in gex_data.groupby(gex_data.index.date, sort=False):
+            session = self._resolve_session(symbol, day, anchor_snapshot=anchor_snapshot)
+            minutes = [self._session_row_index(timestamp) for timestamp in rows.index]
+            levels = session.chain.zero_gamma(
+                rows["spot_price"].to_numpy(), self._years_left(day)[minutes]
             )
-            intraday_index = self._session_row_index(timestamp)
-            snapshots.append(
-                self._snapshot_from_session_row(
-                    session=session,
-                    row_index=intraday_index,
-                    timestamp=timestamp.to_pydatetime(),
-                    bucket_index=row_index,
-                    override_row=row,
+            for (timestamp, row), minute, level in zip(
+                rows.iterrows(), minutes, levels, strict=True
+            ):
+                snapshots.append(
+                    self._snapshot_from_session_row(
+                        session=session,
+                        row_index=minute,
+                        timestamp=timestamp.to_pydatetime(),
+                        bucket_index=len(snapshots),
+                        override_row=row,
+                        zero_gamma_level=float(level),
+                    )
                 )
-            )
         return snapshots
 
     def get_summary_statistics(
@@ -871,15 +877,17 @@ class DemoDataService:
         timestamp: datetime,
         bucket_index: int,
         override_row: pd.Series | None = None,
+        zero_gamma_level: float | None = None,
     ) -> GEXSnapshot:
         row = override_row if override_row is not None else session.gex_data.iloc[row_index]
+        years = self._years_left(session.trading_date)[row_index]
         spot = float(row["spot_price"])
         net_gex = float(row["net_gex"])
         total_call_gex = float(row["total_call_gex"])
         total_put_gex = float(row["total_put_gex"])
-        zero_gamma_level = float(row["zero_gamma_level"])
+        if zero_gamma_level is None:
+            zero_gamma_level = float(session.chain.zero_gamma(np.array([spot]), np.array([years]))[0])
         chain = session.chain
-        years = self._years_left(session.trading_date)[row_index]
         each = chain.dollars(np.float64(spot), years, chain.volatility(spot))
         by_strike = each * (chain.calls - chain.puts)
         gex_by_strike = dict(zip(chain.strikes.tolist(), by_strike.tolist(), strict=True))
@@ -936,7 +944,6 @@ class DemoDataService:
                     "net_gex": "last",
                     "total_call_gex": "last",
                     "total_put_gex": "last",
-                    "zero_gamma_level": "last",
                 }
             )
             .dropna()
@@ -976,15 +983,17 @@ class DemoDataService:
         """Return the time the made-up session is at.
 
         It follows the real one while the market is open. Most people try the demo when it is
-        closed, and a session that is over has nothing left to show, so then it plays the second
-        half of the last one, a minute every few seconds.
+        closed, and a session that is over has nothing left to show, so then it plays the last one
+        from halfway, a minute every few seconds. It stops half an hour before the close, when
+        nearly all gamma has gathered at one strike.
         """
         if is_market_open(now):
             return now
         day = get_current_trading_date(now)
         half = (session_close(day) - session_open(day)) / 2
         step = int(now.timestamp()) // WEBSOCKET_BUCKET_SECONDS
-        return session_open(day) + half + timedelta(minutes=step % (half // timedelta(minutes=1)))
+        shown = (half - timedelta(minutes=30)) // timedelta(minutes=1)
+        return session_open(day) + half + timedelta(minutes=step % shown)
 
     @staticmethod
     def _seed_for(symbol: str, trading_date: date) -> int:

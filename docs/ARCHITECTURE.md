@@ -21,7 +21,7 @@ graph LR
     subgraph Frontend["Frontend (Vercel)"]
         NEXT["Next.js App"]
         RQ["React Query"]
-        CHARTS["Recharts"]
+        CHARTS["SVG and canvas charts"]
     end
 
     DP --> API
@@ -47,6 +47,8 @@ graph LR
 | **GEX Calculator**   | `app/core/gex_calculator.py`   | GEX formula, zero gamma level         |
 | **Data Providers**   | `app/core/base_provider.py`    | Dynamic unified data fetching via Registry |
 | **Analytics**        | `app/core/analytics.py`        | Backtesting, volatility analysis      |
+| **Gamma map**        | `app/core/dealer_map.py`       | Hedging at every price and time left  |
+| **Trading pace**     | `app/core/flow_pace.py`        | Hawkes model of calls and puts traded |
 | **WebSocket**        | `app/api/websocket.py`         | Real-time streaming to clients        |
 | **Cache**            | `app/services/cache.py`        | TTL-based in-memory caching           |
 | **Background Tasks** | `app/services/background.py`   | Scheduled data fetching               |
@@ -195,9 +197,24 @@ bump per contract. Time uses 365.25-day years. Both scenarios hold spot and inve
 fixed. Their signs describe the assumed hedger's adjustment and are not measured
 orders. `calculation_version=sticky_iv_delta_scenarios_v2` identifies this contract.
 
-The Hawkes-style module is a snapshot imbalance heuristic. `squeeze_score` is an
-uncalibrated score on [0, 1], never a probability; stored legacy
-`squeeze_probability` payloads remain readable.
+### Gamma map
+
+`/api/flow/map` prices one book, the open interest of the latest chain, on a grid of prices and
+times up to the close. Each contract keeps the implied volatility it is quoted at now. The map gives
+net GEX at each point. The hedge a dealer would trade between two points is the full change in the
+book's delta, not gamma multiplied by the move. It says what today's open positions imply, not where
+the price will go.
+
+### Trading pace
+
+`/api/flow/activity` fits a Hawkes process to the contracts traded in the last two hours, calls and
+puts apart: `pace = usual × (1 − echo) + echo × recent`, where `recent` forgets with a half-life.
+`echo` is the branching ratio, the share of trades set off by earlier trades. Volume is only known in
+total between two captures, about a minute apart, so the model is fitted to those totals. Without a
+clear gain in likelihood over a steady pace, echo is reported as zero.
+
+The stream still carries the older `squeeze_score`, an uncalibrated imbalance between 0 and 1. It is
+never a probability, and no page shows it.
 
 ### Market Regimes
 

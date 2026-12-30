@@ -57,6 +57,14 @@ describe('PriceLadder', () => {
     expect(Math.min(...tops)).toBeGreaterThan(Number(container.querySelector('#ladder-clip rect')!.getAttribute('y')));
   });
 
+  it('shows as much of a wide day as fits, not only the rows the bars need', () => {
+    const { rerender } = render(<PriceLadder {...props} />);
+    const quiet = shownStrikes();
+    rerender(<PriceLadder {...props} path={[{ minutes: 575, value: 7010 }, { minutes: 580, value: 7780 }, { minutes: 640, value: 7403.5 }]} />);
+    expect(shownStrikes().length).toBeGreaterThan(quiet.length * 1.5);
+    expect(shownStrikes()).toEqual(expect.arrayContaining(quiet));
+  });
+
   it('follows a new capture', () => {
     const { rerender } = render(<PriceLadder {...props} />);
     rerender(<PriceLadder {...props} strikes={chain.map((point) => ({ ...point, gex: -point.gex }))} />);

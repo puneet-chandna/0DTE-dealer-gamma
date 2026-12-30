@@ -39,7 +39,9 @@ function strikeWindow(sorted: StrikeExposure[], spot: number, range: StrikeRange
     return sorted.filter((point) => point.strike >= low && point.strike <= high);
   };
   if (range === 'all') return holding(half);
-  return [holding(half), holding(0)].find((day) => day.length * rem * 1.5 <= plotHeight) ?? near;
+  const most = Math.floor(plotHeight / (rem * 1.5));
+  // A day too wide for that keeps the part of it nearest to spot, not only the rows the bars need.
+  return [holding(half), holding(0)].find((day) => day.length <= most) ?? strikesNearSpot(holding(0), spot, Math.max(most, near.length));
 }
 
 interface Scale {

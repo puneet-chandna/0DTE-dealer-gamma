@@ -174,7 +174,7 @@ def test_the_demo_plays_the_afternoon_while_the_market_is_closed(seconds):
     evening = datetime(2026, 12, 30, 19, 0, tzinfo=ET) + timedelta(seconds=seconds)
     shown = DemoDataService._demo_clock(evening)
     halfway = session_open(evening.date()) + timedelta(hours=3, minutes=15)
-    assert halfway <= shown < session_close(evening.date())
+    assert halfway <= shown < session_close(evening.date()) - timedelta(minutes=30)
     assert DemoDataService._demo_clock(evening + timedelta(seconds=5)) != shown
     assert DemoDataService._demo_clock(NOON) == NOON
 
