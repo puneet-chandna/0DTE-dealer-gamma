@@ -9,6 +9,7 @@ import sys
 import threading
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -70,6 +71,26 @@ def test_a_silent_copy_is_reported_instead_of_joined(tmp_path):
         (tmp_path / local.ADDRESS_NAME).write_text("http://127.0.0.1:9")
         with pytest.raises(SystemExit, match="is not ready"):
             local.own_or_join(tmp_path, timeout=0)
+
+
+def test_a_running_copy_is_found_behind_a_proxy(monkeypatch, tmp_path):
+    class Health(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"app": local.APP_ID}).encode())
+
+        def log_message(self, *_):
+            pass
+
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    with HTTPServer((local.HOST, 0), Health) as server:
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        address = f"http://{local.HOST}:{server.server_port}"
+        (tmp_path / local.ADDRESS_NAME).write_text(address)
+        assert local.answering_address(tmp_path) == address
 
 
 def test_serves_the_page_and_the_data_then_stops_with_its_parent(tmp_path):

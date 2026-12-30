@@ -84,7 +84,9 @@ def answering_address(data_dir: Path) -> str | None:
     """Where the copy that has this data folder can be reached, once it is ready."""
     try:
         address = (data_dir / ADDRESS_NAME).read_text().strip()
-        with urllib.request.urlopen(f"{address}/health", timeout=2) as response:
+        # A proxy meant for the internet can't reach this computer's own address.
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with direct.open(f"{address}/health", timeout=2) as response:
             return address if json.load(response).get("app") == APP_ID else None
     except (OSError, ValueError, AttributeError):
         return None
