@@ -36,15 +36,20 @@ curl -fsSL https://rehedge.in/install.sh | sh
 ```
 
 ```powershell
-# Windows
+# Windows, in PowerShell
 irm https://rehedge.in/install.ps1 | iex
 ```
 
+```bat
+:: Windows, in Command Prompt
+powershell -c "irm https://rehedge.in/install.ps1 | iex"
+```
+
 <p align="center">
-  <img src="assets/install.gif" alt="The installer in a terminal. A gold price line crosses the screen as it downloads, lighting blue and orange gamma as it passes. Waiting is sped up." width="100%">
+  <img src="assets/install.gif" alt="The installer in a terminal. As it downloads, a gold price line crosses a map of the trading day and lights up blue and orange gamma behind it. Then an update: the big version number 0.9.1 rolls over to a gold 0.9.2, like an odometer. Waiting is sped up." width="756">
 </p>
 
-To update, run the same command again. On Ubuntu and Debian the desktop app updates with the rest of your system instead, through `apt`, when the installer says so. You can read the scripts first, [install.sh](scripts/install.sh) and [install.ps1](scripts/install.ps1), or download the app from [GitHub Releases](https://github.com/puneet-chandna/rehedge/releases).
+To update, run the same command again. If you already have the latest version it says so and stops. On Ubuntu and Debian the desktop app updates with the rest of your system instead, through `apt`, when the installer says so. You can read the scripts first, [install.sh](scripts/install.sh) and [install.ps1](scripts/install.ps1), or download the app from [GitHub Releases](https://github.com/puneet-chandna/rehedge/releases).
 
 Market closed, or new to this? In the app, press <kbd>D</kbd> for demo data and <kbd>?</kbd> for a glossary.
 
