@@ -124,6 +124,8 @@ li.yours .command button:hover { background: #fff; }
 .maker { padding-top: 0; padding-bottom: 7rem; }
 .maker p { max-width: 40rem; margin-top: 0.7rem; }
 .maker .signature { max-width: none; margin: 0 0 1.6rem; font-size: clamp(2.6rem, 8vw, 8rem); line-height: 0.95; letter-spacing: -0.022em; }
+.maker .contact { display: flex; flex-wrap: wrap; gap: 0 2rem; max-width: none; margin: 0 0 1.6rem; font-size: 1.35rem; }
+.contact a { padding: 0.5rem 0; }
 .signature a { text-decoration-thickness: 0.04em; text-underline-offset: 0.1em; text-decoration-color: var(--spot); }
 
 #status { position: fixed; z-index: 1; inset: auto 0 0; display: flex; justify-content: space-between; gap: 1rem; padding: 0.8rem var(--edge); font-size: 0.82rem; line-height: 1.3; color: var(--soft); pointer-events: none; background: linear-gradient(transparent, rgb(14 14 14 / 0.85) 55%); }
