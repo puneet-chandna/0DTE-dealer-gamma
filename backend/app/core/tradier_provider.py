@@ -182,7 +182,7 @@ class TradierClient(DataProvider):
             },
         )
 
-        expirations = data.get("expirations", {})
+        expirations = data.get("expirations") or {}
         dates = expirations.get("date", [])
 
         if isinstance(dates, str):

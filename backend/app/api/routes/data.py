@@ -141,16 +141,21 @@ async def get_options_chain(
 
         # Fetch the full snapshot for the requested expiration, not the
         # provider's filtered GEX subset.
-        options_df = await cache.fetch_once(
-            f"fetch:{cache_key}",
-            lambda: client.get_options_chain_snapshot(
-                underlying=symbol, expiration_date=expiration_date,
-            ),
-        )
-        spot_price = await cache.fetch_once(
-            f"fetch:spot:{symbol}:{client.provider_name}",
-            lambda: client.get_spot_price(symbol=symbol),
-        )
+        try:
+            options_df = await cache.fetch_once(
+                f"fetch:{cache_key}",
+                lambda: client.get_options_chain_snapshot(
+                    underlying=symbol, expiration_date=expiration_date,
+                ),
+            )
+            spot_price = await cache.fetch_once(
+                f"fetch:spot:{symbol}:{client.provider_name}",
+                lambda: client.get_spot_price(symbol=symbol),
+            )
+        except Exception as error:
+            cache.note_provider_failure(client.provider_name, error)
+            raise
+        cache.provider_working[client.provider_name] = True
 
         # Convert DataFrame to list of dicts
         options_list = []

@@ -47,6 +47,8 @@ class TestYFinanceClient:
                 await client.get_spot_price("ZZZZ")
         with pytest.raises(SymbolNotFoundError):
             await client.get_options_chain_snapshot("ZZZZ")
+        with pytest.raises(SymbolNotFoundError):
+            client.get_price_history("ZZZZ", period="1mo", interval="1d")
         assert lookups == ["ZZZZ"]
 
     @pytest.mark.parametrize(

@@ -25,6 +25,18 @@ async def test_get_spot_price_uses_last_close_or_prevclose():
 
 
 @pytest.mark.asyncio
+async def test_no_expirations_is_an_empty_list():
+    """Tradier answers null for a symbol without options."""
+    client = TradierClient(api_key="test-key")
+    client._request = AsyncMock(return_value={"expirations": None})
+
+    try:
+        assert await client.get_expirations("ZZZZ") == []
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
 async def test_unknown_symbol_is_not_looked_up_again():
     client = TradierClient(api_key="test-key")
     client._request = AsyncMock(return_value={"quotes": {"unmatched_symbols": {"symbol": "ZZZZ"}}})

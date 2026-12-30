@@ -109,10 +109,13 @@ def test_two_pages_opening_together_do_not_share_the_last_place(monkeypatch):
     settings = Settings(_env_file=None, ws_max_connections=1)
     monkeypatch.setattr(ws, "get_settings", lambda: settings)
 
+    async def handshake():
+        await asyncio.sleep(0.01)
+
     def page():
         socket = AsyncMock()
         socket.headers, socket.query_params = {}, {"demo": "true"}
-        socket.accept.side_effect = lambda: asyncio.sleep(0.01)
+        socket.accept.side_effect = handshake
         socket.receive_text.side_effect = WebSocketDisconnect(1000)
         return socket
 

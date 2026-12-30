@@ -158,27 +158,24 @@ class GEXCache:
         symbol = self._normalize_symbol(symbol)
         session_date = get_current_trading_date().isoformat()
 
-        async def fetch():
-            try:
-                chain = await client.get_options_chain_for_gex(underlying=symbol)
-            except SymbolNotFoundError:
-                raise  # The provider answered.
-            except Exception:
-                self.provider_working[client.provider_name] = False
-                raise
-            self.provider_working[client.provider_name] = not chain[0].empty
-            return chain
-
         try:
-            return await asyncio.wait_for(
+            chain = await asyncio.wait_for(
                 self.fetch_once(
-                    f"fetch:gex:{symbol}:{client.provider_name}:{session_date}", fetch
+                    f"fetch:gex:{symbol}:{client.provider_name}:{session_date}",
+                    lambda: client.get_options_chain_for_gex(underlying=symbol),
                 ),
                 timeout,
             )
-        except TimeoutError:
-            self.provider_working[client.provider_name] = False
+        except Exception as error:
+            self.note_provider_failure(client.provider_name, error)
             raise
+        self.provider_working[client.provider_name] = not chain[0].empty
+        return chain
+
+    def note_provider_failure(self, provider: str, error: Exception) -> None:
+        """Remember for /health that a provider failed. Not knowing a symbol is an answer."""
+        if not isinstance(error, SymbolNotFoundError):
+            self.provider_working[provider] = False
 
     def is_stale(self, key: str) -> bool:
         """Check if cache entry is stale (beyond TTL).

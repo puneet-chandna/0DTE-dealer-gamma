@@ -72,6 +72,22 @@ class TestHealthEndpoints:
             await cache.fetch_gex_chain(tradier, "SPX", timeout=0.01)
         assert reported() == ("tradier", "failing")
 
+    def test_health_counts_the_full_options_chain_too(self, monkeypatch):
+        cache = GEXCache()
+        chain = AsyncMock(return_value=pd.DataFrame())
+        provider = SimpleNamespace(
+            provider_name="yfinance", get_options_chain_snapshot=chain,
+            get_spot_price=AsyncMock(return_value=600.0),
+        )
+        monkeypatch.setattr("app.api.routes.data.get_cache", lambda: cache)
+        monkeypatch.setattr("app.api.routes.data.get_data_client", lambda _: provider)
+
+        assert client.get("/api/data/options-chain?symbol=SPY").status_code == 200
+        assert cache.provider_working == {"yfinance": True}
+        chain.side_effect = TimeoutError
+        assert client.get("/api/data/options-chain?symbol=QQQ").status_code == 503
+        assert cache.provider_working == {"yfinance": False}
+
     async def test_one_thread_waits_for_the_rate_however_many_people_ask(self, monkeypatch):
         cache, waiting = GEXCache(), []
         provider = SimpleNamespace(

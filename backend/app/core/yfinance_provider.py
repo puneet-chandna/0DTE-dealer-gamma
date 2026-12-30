@@ -117,17 +117,28 @@ class YFinanceClient(DataProvider):
             return float(price)
 
         try:
-            closes = ticker.history(period="1d", raise_errors=True)["Close"]
+            bars = self._history(ticker, symbol, period="1d")
+        except SymbolNotFoundError:
+            return None
+        if bars.empty:
+            raise ValueError("Yahoo sent no price")
+        return float(bars["Close"].iloc[-1])
+
+    def _history(self, ticker: yf.Ticker, symbol: str, **span: str) -> pd.DataFrame:
+        try:
+            return ticker.history(raise_errors=True, **span)
         except YFTickerMissingError as error:
             # yfinance raises this when Yahoo is down too, so only Yahoo's own words count.
             if "symbol may be delisted" not in str(error):
                 raise
             # Remembered here so it counts even if the request that asked has given up.
             self._unknown_symbols.add(symbol)
-            return None
-        if len(closes) == 0:
-            raise ValueError("Yahoo sent no price")
-        return float(closes.iloc[-1])
+            raise SymbolNotFoundError(symbol) from error
+
+    def get_price_history(self, symbol: str, *, period: str, interval: str) -> pd.DataFrame:
+        """Download price bars. This waits for Yahoo, so keep it off the event loop."""
+        self._unknown_symbols.check(symbol)
+        return self._history(yf.Ticker(symbol), symbol, period=period, interval=interval)
 
     async def get_spot_price(self, symbol: str = "SPX") -> float:
         """
