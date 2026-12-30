@@ -178,6 +178,12 @@ def stop_with_parent(server, data_dir: Path) -> None:
     threading.Thread(target=wait, daemon=True).start()
 
 
+def _styled(code: str, text: str) -> str:
+    """Colour for people at a terminal. Programs that read this output get plain text."""
+    plain = not sys.stdout.isatty() or "NO_COLOR" in os.environ or sys.platform == "win32"
+    return text if plain else f"\033[{code}m{text}\033[0m"
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="rehedge", description="Rehedge: dealer gamma for same-day options."
@@ -193,13 +199,13 @@ def main(argv: list[str] | None = None) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     claim = own_or_join(data_dir)
     if isinstance(claim, str):
-        print(f"Already running at {claim}", flush=True)
+        print(f"Already running at {_styled('1', claim)}", flush=True)
         if not options.no_open:
             webbrowser.open(claim)
         return
 
     first = "" if (data_dir / DATABASE_NAME).exists() else ". The first start can take a minute"
-    print(f"Starting Rehedge{first}", flush=True)
+    print(f"Starting {_styled('1', 'Rehedge')}{first}", flush=True)
     configure(data_dir)
     migrate()
 
@@ -214,11 +220,11 @@ def main(argv: list[str] | None = None) -> None:
         async def startup(self, sockets=None) -> None:
             await super().startup(sockets=sockets)
             (data_dir / ADDRESS_NAME).write_text(address)
-            print(f"Ready at {address}", flush=True)
+            print(f"Ready at {_styled('1;33', address)}", flush=True)
             if options.with_parent:
                 return
-            print(f"Captures, settings and the log are in {data_dir}", flush=True)
-            print("Press Ctrl+C to stop.", flush=True)
+            print(_styled("2", f"Captures, settings and the log are in {data_dir}"), flush=True)
+            print(_styled("2", "Press Ctrl+C to stop."), flush=True)
             if not options.no_open:
                 webbrowser.open(address)
 

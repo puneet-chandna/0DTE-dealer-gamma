@@ -1,0 +1,11 @@
+name: An idea
+description: Something Rehedge should do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What are you trying to find out or do?
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: What would help?

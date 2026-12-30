@@ -4,5 +4,9 @@
   "installCommand": "",
   "buildCommand": "",
   "outputDirectory": ".",
-  "redirects": [{ "source": "/download", "destination": "/#get", "permanent": false }]
+  "redirects": [
+    { "source": "/download", "destination": "/#get", "permanent": false },
+    { "source": "/install.sh", "destination": "https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh", "permanent": false },
+    { "source": "/install.ps1", "destination": "https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.ps1", "permanent": false }
+  ]
 }

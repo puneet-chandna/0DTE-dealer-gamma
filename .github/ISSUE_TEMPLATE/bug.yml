@@ -1,0 +1,29 @@
+name: Something is broken
+description: An error, a wrong number, or something that does not look right.
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot helps. For a wrong number, say which strike or reading and what it should be.
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: Version
+      description: Press ? in the app, or run `rehedge --version`.
+      placeholder: 0.9.1
+    validations: { required: true }
+  - type: dropdown
+    attributes:
+      label: How do you run it?
+      options: [Desktop app, In a browser with the rehedge command, From source, Hosted]
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: System
+      placeholder: Ubuntu 24.04, macOS 15, Windows 11
+  - type: textarea
+    attributes:
+      label: Log
+      description: The last lines of rehedge.log, in the folder the app prints when it starts. Remove any API key first.
+      render: text

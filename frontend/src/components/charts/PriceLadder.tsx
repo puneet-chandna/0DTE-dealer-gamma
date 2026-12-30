@@ -22,15 +22,18 @@ export function strikesWithGamma(sorted: StrikeExposure[]): StrikeExposure[] {
 }
 
 function strikeWindow(sorted: StrikeExposure[], spot: number, range: StrikeRange, path: TimedValue[], plotHeight: number, rem: number) {
-  if (range === 'all' || !(spot > 0)) return strikesWithGamma(sorted);
+  if (!(spot > 0)) return strikesWithGamma(sorted);
   // One strike per comfortable row, so a taller window shows more strikes.
   const near = strikesNearSpot(sorted, spot, Math.max(9, Math.floor(plotHeight / (rem * 3.4))));
-  // Then widen it to hold everywhere price has been today, as far as rows stay readable.
-  const prices = path.map((point) => point.value);
-  const low = Math.min(near[0].strike, ...prices);
-  const high = Math.max(near[near.length - 1].strike, ...prices);
+  const chosen = range === 'all' ? strikesWithGamma(sorted) : near;
+  // Then widen it to hold everywhere price has been today, as far as rows near spot stay readable.
+  // Half a step more on each side, so a high or low between two strikes is not cut off.
+  const half = strikeStep(sorted) / 2;
+  const prices = path.flatMap((point) => [point.value - half, point.value + half]);
+  const low = Math.min(near[0].strike, chosen[0].strike, ...prices);
+  const high = Math.max(near[near.length - 1].strike, chosen[chosen.length - 1].strike, ...prices);
   const day = sorted.filter((point) => point.strike >= low && point.strike <= high);
-  return day.length * rem * 1.5 <= plotHeight ? day : near;
+  return range === 'all' || day.length * rem * 1.5 <= plotHeight ? day : near;
 }
 
 interface Scale {

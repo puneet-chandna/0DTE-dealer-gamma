@@ -1,190 +1,96 @@
 <p align="center">
-  <img src="assets/0dte-poster-brutalist.svg" alt="Rehedge, a dealer GEX monitor: illustrative gamma exposure chart" width="900" />
-</p>
-
-# Rehedge
-
-A dealer gamma exposure (GEX) monitor. **Rehedge was called 0DTE-dealer-gamma until December 2026.** Old links to this repository lead here.
-
-<p align="center">
-  <strong>Read the options landscape. Explore the session.</strong><br />
-  Net GEX, zero gamma, strike exposure, and historical replay for SPX 0DTE options.
+  <a href="https://rehedge.in"><img src="assets/banner.svg" alt="Rehedge. Push the price. Dealers push back." width="100%"></a>
 </p>
 
 <p align="center">
-  <code>SPX · 0DTE</code>&nbsp;&nbsp;
-  <code>SQLite by default</code>&nbsp;&nbsp;
-  <a href="LICENSE"><strong>Source-available</strong></a>
+  <a href="https://rehedge.in"><strong>rehedge.in</strong></a> &nbsp;·&nbsp;
+  <a href="#install">Install</a> &nbsp;·&nbsp;
+  <a href="#what-you-can-see">What you can see</a> &nbsp;·&nbsp;
+  <a href="#before-you-trust-a-number">Before you trust a number</a> &nbsp;·&nbsp;
+  <a href="#work-on-the-code">Work on the code</a>
 </p>
+
+When the S&P 500 moves, option dealers have to trade to stay hedged. Near some prices that trading slows the move down. Near others it speeds it up. Rehedge works out which is which from today's options, strike by strike, and draws it beside the price. The name for this is dealer gamma exposure, or GEX, and Rehedge shows it for SPX options that expire today (0DTE).
+
+It is free for personal use, runs on your own computer, and needs no account.
 
 <p align="center">
-  <a href="#features">Features</a> &nbsp;·&nbsp;
-  <a href="#quick-start"><strong>Quick start</strong></a> &nbsp;·&nbsp;
-  <a href="#configuration">Configuration</a> &nbsp;·&nbsp;
-  <a href="#tests">Tests</a> &nbsp;·&nbsp;
-  <a href="#documentation">Guides</a>
+  <img src="assets/app.gif" alt="Rehedge in demo mode: reading strikes beside the day's price, moving the price to see what dealers would do, then the volatility smile." width="100%">
 </p>
-
----
-
-## Features
-
-<table width="100%">
-  <thead>
-    <tr>
-      <th align="left" scope="col">View</th>
-      <th align="left" scope="col">What you can explore</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>Gamma dashboard</strong></td>
-      <td>Net GEX, zero gamma, exposure by strike, intraday history, and regime labels.</td>
-    </tr>
-    <tr>
-      <td><strong>Analytics</strong></td>
-      <td>IV surfaces, skew, and technical indicators alongside spot price.</td>
-    </tr>
-    <tr>
-      <td><strong>Flow scenarios</strong></td>
-      <td>Estimated hedging flows and scenario simulations.</td>
-    </tr>
-    <tr>
-      <td><strong>Session replay</strong></td>
-      <td>Captured sessions and historical backtests, with history separated by provider.</td>
-    </tr>
-  </tbody>
-</table>
-
-> [!NOTE]
-> **Model-based signals. Provider-dependent data.** Yahoo Finance uses SPY options scaled by 10 as an SPX approximation. Configured Tradier can fetch SPX/SPXW options directly. Yahoo publishes a nominal 15-minute delay for US options; open interest is daily information. Source quote freshness and the OI as-of date can remain unknown.
-
-<details>
-<summary><strong>Update timing and data interpretation</strong></summary>
-
-WebSocket updates have a nominal five-second interval; fetch time and client
-messages can change it. Current GEX REST polling is configurable (30 seconds by
-default). These updates can continue outside market hours. Polling more often
-does not guarantee fresher quotes.
-
-See [Yahoo’s published delay](https://help.yahoo.com/kb/SLN2310.html) and the [offline captured-data research command](scripts/research_gex_volatility.py). Backtests use captured history or explicit synthetic demo mode, identify the tradable instrument, and model delayed close execution with user-supplied costs.
-
-Read the [dashboard guide](docs/UNDERSTANDING_GEX_DASHBOARD.md#data-delays-and-the-spy-proxy)
-for provider caveats and interpretation limits.
-
-</details>
-
----
 
 ## Install
 
-These work from version 0.9.0 on. Everything runs on your own computer, and captures stay there.
-
-**Desktop app**, for Linux and macOS:
+**The desktop app**, for Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | sh -s -- --desktop
+curl -fsSL https://rehedge.in/install.sh | sh -s -- --desktop
 ```
 
-On Ubuntu and Debian, releases signed for apt then update with the rest of the system through `sudo apt update && sudo apt upgrade`. The installer says when it adds that update source; if it does not, run it again to update. You can also download it from the [releases page](https://github.com/puneet-chandna/rehedge/releases).
+<p align="center">
+  <img src="assets/install.gif" alt="The installer in a terminal. A gold price line crosses the screen as it downloads, lighting blue and orange gamma as it passes. Waiting is sped up." width="100%">
+</p>
 
-**In your browser**, on any system. This installs the `rehedge` command, which starts the app and opens it:
+**In your browser**, on any system. This adds a `rehedge` command that starts the app and opens it:
 
 ```bash
 # Linux and macOS
-curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | sh
+curl -fsSL https://rehedge.in/install.sh | sh
 ```
 
 ```powershell
 # Windows
-irm https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.ps1 | iex
+irm https://rehedge.in/install.ps1 | iex
 ```
 
-Run the same command again to update. To use Tradier, put `TRADIER_API_KEY=...` in a file named `.env` in the data folder that `rehedge` prints when it starts, then start it again.
+On Ubuntu and Debian the desktop app updates with the rest of your system, through `apt`. Everywhere else, run the same command again. You can read the scripts first, [install.sh](scripts/install.sh) and [install.ps1](scripts/install.ps1), or download a file from the [releases page](https://github.com/puneet-chandna/rehedge/releases).
 
----
+New to this? Press <kbd>D</kbd> in the app for made-up data that works at any hour, and <kbd>?</kbd> for what each word means.
 
-## Quick Start
+## What you can see
 
-To work on the code instead, run it from source.
+| Page | The question it answers |
+| :-- | :-- |
+| **Dashboard** | Where would hedging hold the price, and where would it push? Gamma by strike beside today's price, the level where it flips, and an alert when it passes a number you choose. |
+| **Dealer flows** | If the price moved 30 points, what would dealers have to buy or sell? And how much does the clock change that? |
+| **Analytics** | What is the market paying for a fall against a rise? The volatility smile and price history for SPY, QQQ and IWM. |
+| **Backtest** | Would trading on this have worked? Run it on days the app has recorded, with fees and slippage. |
 
-**Prerequisites:** Python **3.12 or 3.13**, Node.js **20+** with **pnpm**, and
-[Bash **5.1+**](https://lists.gnu.org/archive/html/info-gnu/2020-12/msg00003.html)
-on Linux, macOS with a current Bash, or WSL.
+## Before you trust a number
 
-**Native Windows?** Use the [PowerShell setup](docs/LOCAL_DEVELOPMENT.md#native-windows-powershell).
-The Bash runner requires POSIX process groups, which native Windows Python does
-not provide, including when started from Git Bash.
+> [!IMPORTANT]
+> This is a research and learning tool, not financial advice. Same-day options can lose all their value within minutes.
 
-### 1. Clone
+- **Dealers are assumed to be long calls and short puts.** Open interest does not say who holds what, so the real position can differ, or even be the opposite.
+- **Yahoo Finance is the default, and SPX comes from SPY.** Its SPY options are scaled by 10. With your own Tradier key the app reads SPX and SPXW options directly.
+- **Free quotes run about 15 minutes late**, and open interest changes once a day. The app names its source and capture time on every screen.
+
+The [dashboard guide](docs/UNDERSTANDING_GEX_DASHBOARD.md#data-delays-and-the-spy-proxy) explains each reading, and the [calculations](docs/ARCHITECTURE.md#gex-calculation-logic) are written out.
+
+<details>
+<summary><strong>Use Tradier instead of Yahoo Finance</strong></summary>
+
+Put `TRADIER_API_KEY=...` in a file named `.env` in the data folder that `rehedge` prints when it starts, then start it again and choose Tradier at the top. When you run from source, that file is `backend/.env`. `DATA_PROVIDER=tradier` makes it the default.
+
+</details>
+
+## Work on the code
+
+You need Python 3.12 or 3.13, Node.js 20 or newer with pnpm, and Bash 5.1 or newer. On Windows without WSL, follow the [PowerShell setup](docs/LOCAL_DEVELOPMENT.md#native-windows-powershell).
 
 ```bash
 git clone https://github.com/puneet-chandna/rehedge.git
 cd rehedge
-```
-
-### 2. Install and configure
-
-Check `python3 --version` first; use `python3.13` below if your default is 3.14.
-
-```bash
 python3 -m venv backend/.venv
 backend/.venv/bin/python -m pip install -r backend/requirements.txt
 pnpm --dir frontend install --frozen-lockfile
 ./scripts/setup_env.sh
-```
-
-### 3. Start the session
-
-```bash
 ./scripts/dev.sh
 ```
 
-> [!TIP]
-> **SQLite is ready by default.** The runner applies migrations and starts both services. The database file is `backend/odte_gex.db`; no database server or Docker setup is required.
-
-**Open:** [Dashboard → localhost:3000](http://localhost:3000) ·
-[API docs → localhost:8000/docs](http://localhost:8000/docs)
-
-**Logs:** `.local-run/dev.log` &nbsp;·&nbsp; **Stop:** <kbd>Ctrl</kbd> + <kbd>C</kbd>
-shuts down both services and their child processes.
-
----
-
-## Configuration
-
-Setup creates `backend/.env` and `frontend/.env.local` only when missing and
-preserves existing settings.
-
-**Configuration references:** [Backend template](backend/.env.example) ·
-[Frontend template](frontend/.env.example)
+Then open [localhost:3000](http://localhost:3000), or [localhost:8000/docs](http://localhost:8000/docs) for the API. It stores its data in SQLite, so there is no database to set up. <kbd>Ctrl</kbd> <kbd>C</kbd> stops everything, and the log is in `.local-run/dev.log`.
 
 <details>
-<summary><strong>Enable Tradier</strong></summary>
-
-Yahoo Finance is the default provider. Set `TRADIER_API_KEY` in `backend/.env`,
-restart the backend, and choose Tradier in the provider selector.
-Set `DATA_PROVIDER=tradier` to make it the backend default.
-
-</details>
-
-<details>
-<summary><strong>PostgreSQL, environment overrides, and alternate startup</strong></summary>
-
-Use the [local development guide](docs/LOCAL_DEVELOPMENT.md) for PostgreSQL,
-environment overrides, native Windows, and separate terminals. For hosted setup,
-follow the [deployment guide](docs/DEPLOYMENT.md).
-
-</details>
-
----
-
-## Tests
-
-<details>
-<summary><strong>Run lint, tests, and type checks</strong></summary>
-
-Run these commands from the repository root after installing dependencies:
+<summary><strong>Run the checks</strong></summary>
 
 ```bash
 (cd backend && .venv/bin/python -m ruff check .)
@@ -194,35 +100,18 @@ pnpm --dir frontend test:run
 pnpm --dir frontend exec tsc --noEmit
 ```
 
-The backend and frontend test commands print coverage summaries. Live provider
-checks use the backend `integration` marker and are separate from the deterministic
-suite. See [development checks](docs/LOCAL_DEVELOPMENT.md#development-checks) for
-additional commands.
+Tests marked `integration` ask the live data providers, so they run separately. There are more in [development checks](docs/LOCAL_DEVELOPMENT.md#development-checks).
 
 </details>
 
----
+| To | Read |
+| :-- | :-- |
+| Set it up another way | [Local development](docs/LOCAL_DEVELOPMENT.md) · [Deployment](docs/DEPLOYMENT.md) |
+| Understand how it works | [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Database](docs/POSTGRES_SCHEMA.md) |
+| Check its accuracy and speed | [Benchmarks](docs/BENCHMARKS.md) · [Known bugs](docs/bugs.md) |
+| Help | [Contributing](CONTRIBUTING.md) · [Plan](docs/PROVIDER_INTEGRATION_PLAN.md) · [Releases](docs/RELEASING.md) |
 
-## Documentation
-
-<table width="100%">
-  <thead>
-    <tr>
-      <th align="left" scope="col">When you want to…</th>
-      <th align="left" scope="col">Open</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td><strong>Run locally</strong></td><td><a href="docs/LOCAL_DEVELOPMENT.md">Local development</a> · <a href="docs/LOCAL_DEVELOPMENT.md#native-windows-powershell">Windows setup</a></td></tr>
-    <tr><td><strong>Read the signals</strong></td><td><a href="docs/UNDERSTANDING_GEX_DASHBOARD.md">Dashboard guide</a> · <a href="docs/ARCHITECTURE.md#gex-calculation-logic">GEX calculations</a></td></tr>
-    <tr><td><strong>Explore the system</strong></td><td><a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/POSTGRES_SCHEMA.md">Database schema</a></td></tr>
-    <tr><td><strong>Integrate or deploy</strong></td><td><a href="docs/API.md">API reference</a> · <a href="docs/DEPLOYMENT.md">Deployment guide</a> · <a href="docs/RELEASING.md">Releases</a></td></tr>
-    <tr><td><strong>Check the evidence</strong></td><td><a href="docs/BENCHMARKS.md">Benchmarks</a> · <a href="docs/bugs.md">Bug tracker</a></td></tr>
-    <tr><td><strong>Plan or contribute</strong></td><td><a href="docs/PROVIDER_INTEGRATION_PLAN.md">Remaining-work plan</a> · <a href="CONTRIBUTING.md">Contribution guide</a></td></tr>
-  </tbody>
-</table>
-
----
+Rehedge was called 0DTE-dealer-gamma until December 2026. Old links lead here.
 
 ## License and Commercial Use
 
@@ -238,16 +127,12 @@ allowed by the license text. Commercial use, monetized services, business deploy
 commercial derivatives, and other revenue-generating use cases require a separate written
 license from Puneet Chandna and Gunjana Sahoo.
 
----
-
 ## Contributing
 
 Issues and pull requests are welcome. Contributions are submitted under the repository's
 license terms, and no separate CLA is required.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and contribution expectations.
-
----
 
 ## Security
 
@@ -256,7 +141,3 @@ than opening a public issue.
 
 See [SECURITY.md](SECURITY.md) for reporting guidance and [SUPPORT.md](SUPPORT.md) for
 general support routing.
-
----
-
-**Built with love for quantitative traders and market structure enthusiasts.**

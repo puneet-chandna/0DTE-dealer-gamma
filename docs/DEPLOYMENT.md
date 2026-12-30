@@ -204,9 +204,6 @@ the proxy alone.
 # Required
 NEXT_PUBLIC_API_URL=https://your-backend.up.railway.app
 NEXT_PUBLIC_WS_URL=wss://your-backend.up.railway.app/ws
-
-# Optional
-NEXT_PUBLIC_GA_ID=G-XXXXXXXXXX
 ```
 
 ---

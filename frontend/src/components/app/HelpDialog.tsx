@@ -1,6 +1,8 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { useMenuKey } from '@/hooks/useMenuKey';
+import { healthAPI } from '@/lib/api';
 import { useOverlayStore } from '@/stores/overlayStore';
 import { Dialog } from './Dialog';
 
@@ -14,6 +16,11 @@ const TERMS: [string, string][] = [
 ];
 const KEYS: [string, string][] = [['1 to 4', 'Switch page'], ['R', 'Refresh'], ['D', 'Demo data on or off'], ['S', 'Show or hide readings'], ['?', 'This page']];
 
+function Version() {
+  const { data } = useQuery({ queryKey: ['version'], queryFn: healthAPI.check, staleTime: Infinity });
+  return <p className="version muted">Rehedge {data?.version} <a className="textlink" href="https://github.com/puneet-chandna/rehedge/issues/new/choose" target="_blank" rel="noreferrer">Report a problem</a></p>;
+}
+
 export function HelpDialog() {
   const show = useOverlayStore((state) => state.show);
   const menuKey = useMenuKey();
@@ -24,6 +31,7 @@ export function HelpDialog() {
       <dl>{TERMS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}</dl>
       <h3>Keyboard</h3>
       <dl className="keys">{[[menuKey, 'Search every command'], ...KEYS].map(([key, action]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{action}</dd></div>)}</dl>
+      <Version />
     </div>
   </Dialog>;
 }

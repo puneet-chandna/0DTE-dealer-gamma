@@ -115,9 +115,9 @@ def _describe_open(day: date, today: date) -> str:
     """Name the next session the way a person would: today, tomorrow, a weekday or a date."""
     days_away = (day - today).days
     if days_away == 0:
-        name = "Today"
+        name = "today"
     elif days_away == 1:
-        name = "Tomorrow"
+        name = "tomorrow"
     elif days_away < 7:
         name = f"{day:%A}"
     else:

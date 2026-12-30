@@ -4,25 +4,65 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Rehedge</title>
 <style>
-  body { margin: 0; height: 100vh; display: grid; place-content: center; gap: 12px; background: #141414; color: #ecece8; font: 15px/1.5 system-ui, sans-serif; }
+  body { margin: 0; height: 100vh; overflow: hidden; display: grid; place-content: center; justify-items: center; gap: 12px; background: #141414; color: #ecece8; font: 15px/1.5 system-ui, sans-serif; user-select: none; }
   h1 { margin: 0; font-size: 18px; font-weight: 500; }
-  p { margin: 0; color: #a5a59f; }
-  pre { max-width: 80ch; max-height: 40vh; margin: 0; overflow: auto; white-space: pre-wrap; color: #a5a59f; font-size: 13px; }
-  a { justify-self: start; padding: 6px 12px; border-radius: 4px; background: #ecece8; color: #141414; text-decoration: none; }
+  p { margin: 0; min-height: 1.5em; color: #a5a59f; }
+  pre { max-width: 80ch; max-height: 40vh; margin: 0; overflow: auto; white-space: pre-wrap; color: #a5a59f; font-size: 13px; user-select: text; }
+  a { padding: 6px 12px; border-radius: 4px; background: #ecece8; color: #141414; text-decoration: none; }
   a:focus-visible { outline: 2px solid #f8c63d; outline-offset: 2px; }
   [hidden] { display: none; }
+  .failed { justify-items: start; }
+
+  /* The app's icon, drawn to scale: the price line, what holds it above, what pushes it below. */
+  #mark { position: relative; width: 192px; height: 170px; margin-bottom: 20px; }
+  #mark i { position: absolute; height: 26px; }
+  .holds { left: 112px; background: #6fb3cb; transform-origin: 0 50%; }
+  .slides { right: 94px; background: #dc793e; transform-origin: 100% 50%; }
+  #mark b { position: absolute; left: 0; top: 79px; width: 192px; height: 11px; background: #f8c63d; }
+
+  /* 0 ms the line opens · 220 ms the bars push out, nearest the price first · 1 s they move like a market */
+  #mark b { animation: open 520ms cubic-bezier(.32, .72, 0, 1) backwards; }
+  #mark i { animation: push 560ms cubic-bezier(.32, .72, 0, 1) var(--wait) backwards, trade var(--pace) ease-in-out 1s infinite alternate; }
+  h1, p { animation: appear 300ms ease-out 420ms backwards; }
+  @keyframes open { from { transform: scaleX(0); } }
+  @keyframes push { from { transform: scaleX(0); } }
+  @keyframes trade { 35% { transform: scaleX(var(--a)); } 70% { transform: scaleX(var(--b)); } to { transform: scaleX(var(--c)); } }
+  @keyframes appear { from { opacity: 0; } }
+
+  /* Ready: the line runs the width of the window, where the dashboard picks it up. */
+  .leaving #mark b { animation: none; transform: scaleX(calc(var(--window) / 192)) scaleY(.14); transition: transform 300ms cubic-bezier(.32, .72, 0, 1); }
+  .leaving #mark i, .leaving h1, .leaving p { opacity: 0; transition: opacity 160ms ease-out; }
+  @media (prefers-reduced-motion: reduce) { #mark b, #mark i, h1, p { animation: none; } .leaving #mark b { transition: none; transform: none; } }
 </style>
-<h1 id="title">Starting the data server</h1>
-<p id="note">The first start can take a minute.</p>
+<div id="mark" aria-hidden="true">
+  <i class="holds" style="top: 0; width: 45px; --wait: 300ms; --pace: 2.9s; --a: 1.24; --b: .8; --c: 1.12"></i>
+  <i class="holds" style="top: 36px; width: 80px; --wait: 220ms; --pace: 3.7s; --a: .82; --b: .94; --c: .74"></i>
+  <b></b>
+  <i class="slides" style="top: 107px; width: 80px; --wait: 220ms; --pace: 3.3s; --a: .9; --b: .72; --c: 1"></i>
+  <i class="slides" style="top: 143px; width: 42px; --wait: 300ms; --pace: 2.6s; --a: .78; --b: 1.3; --c: 1.08"></i>
+</div>
+<h1 id="title">Starting Rehedge</h1>
+<p id="note" role="status"></p>
 <pre id="problem" hidden></pre>
 <a id="retry" href="rehedge:retry" hidden>Try again</a>
 <script>
+  const at = (id) => document.getElementById(id);
   const problem = new URLSearchParams(location.search).get('problem');
   if (problem) {
-    document.getElementById('title').textContent = 'Rehedge could not start';
-    document.getElementById('note').hidden = true;
-    document.getElementById('problem').textContent = problem;
-    for (const id of ['problem', 'retry']) document.getElementById(id).hidden = false;
+    document.body.classList.add('failed');
+    at('title').textContent = 'Rehedge could not start';
+    at('problem').textContent = problem;
+    for (const id of ['mark', 'note']) at(id).hidden = true;
+    for (const id of ['problem', 'retry']) at(id).hidden = false;
+  }
+  // Most starts are over before anyone wonders.
+  setTimeout(() => { at('note').textContent = 'The first start can take a minute.'; }, 5000);
+
+  // Called by main.js once the data server answers. Resolves when the page may change.
+  function leave() {
+    document.body.style.setProperty('--window', innerWidth);
+    document.body.classList.add('leaving');
+    return new Promise((done) => setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300));
   }
 </script>
 </html>

@@ -63,6 +63,7 @@ async function connect({ restarted = false } = {}) {
     return;
   }
   connecting = false;
+  await window?.webContents.executeJavaScript('leave()').catch(() => {}); // Only the look of it.
   await window?.loadURL(`${address}/dashboard/`).catch(() => {}); // did-fail-load handles this.
 }
 
@@ -99,8 +100,9 @@ function createWindow() {
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
-  if (state.maximized) window.maximize();
-  window.once('ready-to-show', () => window.show());
+  // The loading page draws itself from nothing, so ready-to-show would come too late. Maximizing
+  // also shows the window. Both wait for the page, or people see a white flash.
+  window.webContents.once('did-finish-load', () => { if (state.maximized) window.maximize(); else window.show(); });
   window.on('close', saveState);
   window.on('closed', () => { window = null; });
   guardNavigation(window.webContents);
