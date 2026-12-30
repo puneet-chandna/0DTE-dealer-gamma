@@ -116,12 +116,15 @@ class YFinanceClient(DataProvider):
 
         try:
             closes = ticker.history(period="1d", raise_errors=True)["Close"]
-        except YFTickerMissingError:
-            closes = []
-        if len(closes) == 0:
+        except YFTickerMissingError as error:
+            # yfinance raises this when Yahoo is down too, so only Yahoo's own words count.
+            if "symbol may be delisted" not in str(error):
+                raise
             # Remembered here so it counts even if the request that asked has given up.
             self._unknown_symbols[symbol] = monotonic()
             return None
+        if len(closes) == 0:
+            raise ValueError("Yahoo sent no price")
         return float(closes.iloc[-1])
 
     async def get_spot_price(self, symbol: str = "SPX") -> float:

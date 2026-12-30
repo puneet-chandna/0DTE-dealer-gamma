@@ -57,7 +57,7 @@ RESAMPLE_RULES = {
     "15m": "15min",
     "1h": "1h",
     "1d": "1D",
-    "1wk": "1W",
+    "1wk": "W-MON",
 }
 
 
@@ -752,7 +752,7 @@ class DemoDataService:
         rule: str,
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         price_resampled = (
-            price_data.resample(rule)
+            price_data.resample(rule, closed="left", label="left")
             .agg(
                 {
                     "open": "first",
@@ -766,7 +766,7 @@ class DemoDataService:
         )
 
         gex_resampled = (
-            gex_data.resample(rule)
+            gex_data.resample(rule, closed="left", label="left")
             .agg(
                 {
                     "spot_price": "last",

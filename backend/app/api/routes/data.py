@@ -289,5 +289,8 @@ async def get_risk_free_rate() -> dict:
     from app.core.rate_provider import get_rate_provider
 
     provider = get_rate_provider()
-    await asyncio.to_thread(provider.refresh)
+    # One thread waits for FRED however many people ask, so the others stay free for market data.
+    await get_cache().fetch_once(
+        "fetch:risk-free-rate", lambda: asyncio.to_thread(provider.refresh)
+    )
     return provider.get_rate_info()

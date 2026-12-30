@@ -374,8 +374,9 @@ async def _get_gex_update(
         data_client = get_data_client(active_provider)
         provider_name = data_client.provider_name
 
-        options_df, spot_price = await asyncio.wait_for(
-            cache.fetch_gex_chain(data_client, symbol),
+        options_df, spot_price = await cache.fetch_gex_chain(
+            data_client,
+            symbol,
             timeout=get_live_fetch_timeout_seconds(active_provider),
         )
         if options_df.empty:

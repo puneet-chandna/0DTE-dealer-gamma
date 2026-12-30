@@ -196,8 +196,9 @@ async def _capture_symbol_for_provider(
     data_client = get_data_client(provider_name)
 
     try:
-        options_df, spot_price = await asyncio.wait_for(
-            cache.fetch_gex_chain(data_client, symbol),
+        options_df, spot_price = await cache.fetch_gex_chain(
+            data_client,
+            symbol,
             timeout=max(capture_timeout_seconds, get_live_fetch_timeout_seconds(provider_name)),
         )
     except TimeoutError:

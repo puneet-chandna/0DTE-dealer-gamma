@@ -90,17 +90,26 @@ def test_updating_rescales_saved_spx_once_and_leaves_the_rest(tmp_path, monkeypa
 
     metrics = {"calculation_version": "sticky_iv_delta_scenarios_v1", "gex_billions": 5.0,
                "regime_code": 1.0, "quality_flags": []}
+    unlabelled = {"quality_flags": []}
+    already_right = {**metrics, "calculation_version": CALCULATION_VERSION}
     with sqlite3.connect(database) as saved:
-        for row, (provider, symbol) in enumerate(
-            [("yfinance", "SPX"), ("yfinance", "SPY"), ("tradier", "SPX")], start=1
+        for row, (provider, symbol, stored) in enumerate(
+            [
+                ("yfinance", "SPX", metrics),
+                ("yfinance", "SPY", metrics),
+                ("tradier", "SPX", metrics),
+                ("yfinance", "SPX", already_right),
+                ("yfinance", "SPX", unlabelled),
+            ],
+            start=1,
         ):
             saved.execute(
                 "INSERT INTO market_sessions (id, provider, symbol, trading_date) VALUES (?,?,?,?)",
-                (row, provider, symbol, "2026-12-29"),
+                (row, provider, symbol, f"2026-12-{row}"),
             )
             saved.execute(
                 "INSERT INTO gex_snapshots VALUES (?,?,?,?,?,7360,8e9,-3e9,5e9,7350,7360,?)",
-                (row, row, provider, symbol, NOW.isoformat(), json.dumps(metrics)),
+                (row, row, provider, symbol, f"2026-12-{row:02}T12:00:00-05:00", json.dumps(stored)),
             )
             saved.execute("INSERT INTO gex_by_strike_points VALUES (?,?,7360,5e9)", (row, row))
 
@@ -115,16 +124,23 @@ def test_updating_rescales_saved_spx_once_and_leaves_the_rest(tmp_path, monkeypa
     try:
         command.upgrade(config, "head")
         command.upgrade(config, "head")
-        proxy, *others = rows()
+        proxy, *others, unlabelled_proxy = rows()
         assert proxy[:6] == pytest.approx((0.5e9, 0.8e9, -0.3e9, 0.5e9, 7360, 7350))
         assert json.loads(proxy[6]) == {
             "calculation_version": CALCULATION_VERSION, "gex_billions": pytest.approx(0.5),
-            "regime_code": 0.0, "quality_flags": [],
+            "regime_code": 0.0, "quality_flags": [], "contract_size_rescaled": 1,
         }
+        assert unlabelled_proxy[0] == pytest.approx(0.5e9)
+        assert "calculation_version" not in json.loads(unlabelled_proxy[6])
         for other in others:
             assert other[:6] == (5e9, 8e9, -3e9, 5e9, 7360, 7350)
             assert json.loads(other[6]) == {**metrics, "calculation_version": CALCULATION_VERSION}
         command.downgrade(config, "20260323_0001")
-        assert rows()[0][0] == pytest.approx(5e9)
+        proxy, spy, tradier, new_capture, unlabelled_proxy = rows()
+        assert (proxy[0], spy[0], tradier[0], unlabelled_proxy[0]) == pytest.approx((5e9,) * 4)
+        assert json.loads(proxy[6]) == metrics
+        assert json.loads(unlabelled_proxy[6]) == unlabelled
+        # The old version of the app expects its own scale for what the new one captured.
+        assert (new_capture[0], new_capture[3]) == pytest.approx((50e9, 50e9))
     finally:
         get_settings.cache_clear()

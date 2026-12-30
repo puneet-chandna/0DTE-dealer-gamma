@@ -5,7 +5,7 @@ from datetime import date
 
 import pandas as pd
 import pytest
-from yfinance.exceptions import YFTickerMissingError
+from yfinance.exceptions import YFPricesMissingError
 
 from app.core.base_provider import SymbolNotFoundError
 from app.core.yfinance_provider import YFinanceClient
@@ -37,7 +37,9 @@ class TestYFinanceClient:
                 raise KeyError("currentTradingPeriod")
 
             def history(self, **_):
-                raise YFTickerMissingError("ZZZZ", "no price data found")
+                raise YFPricesMissingError(
+                    "ZZZZ", '(period=1d) (Yahoo error = "No data found, symbol may be delisted")'
+                )
 
         monkeypatch.setattr("app.core.yfinance_provider.yf.Ticker", Ticker)
         for _ in range(2):
@@ -45,7 +47,16 @@ class TestYFinanceClient:
                 await client.get_spot_price("ZZZZ")
         assert lookups == ["ZZZZ"]
 
-    async def test_a_failed_lookup_does_not_call_the_symbol_unknown(self, client, monkeypatch):
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            ConnectionError("no network"),
+            YFPricesMissingError("SPY", "(period=1d)(Yahoo status_code = 503)"),
+        ],
+    )
+    async def test_a_failed_lookup_does_not_call_the_symbol_unknown(
+        self, client, monkeypatch, failure
+    ):
         class Ticker:
             def __init__(self, symbol):
                 pass
@@ -55,12 +66,12 @@ class TestYFinanceClient:
                 raise KeyError("currentTradingPeriod")
 
             def history(self, **_):
-                raise ConnectionError("no network")
+                raise failure
 
         monkeypatch.setattr("app.core.yfinance_provider.yf.Ticker", Ticker)
-        with pytest.raises(ValueError, match="no network") as failure:
+        with pytest.raises(ValueError, match="Failed to fetch") as raised:
             await client.get_spot_price("SPY")
-        assert not isinstance(failure.value, SymbolNotFoundError)
+        assert not isinstance(raised.value, SymbolNotFoundError)
 
     async def test_price_is_read_in_a_worker_thread(self, client, monkeypatch):
         """Yahoo's price object downloads when it is read, which would freeze every other request."""

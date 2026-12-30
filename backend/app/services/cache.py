@@ -151,7 +151,9 @@ class GEXCache:
             else:
                 self._inflight[key] = (task, waiters - 1)
 
-    async def fetch_gex_chain(self, client, symbol: str = "SPX"):
+    async def fetch_gex_chain(
+        self, client, symbol: str = "SPX", timeout: float | None = None
+    ):
         """Coalesce all GEX producers without sharing their calculation or persistence."""
         symbol = self._normalize_symbol(symbol)
         session_date = get_current_trading_date().isoformat()
@@ -167,9 +169,16 @@ class GEXCache:
             self.provider_working[client.provider_name] = not chain[0].empty
             return chain
 
-        return await self.fetch_once(
-            f"fetch:gex:{symbol}:{client.provider_name}:{session_date}", fetch
-        )
+        try:
+            return await asyncio.wait_for(
+                self.fetch_once(
+                    f"fetch:gex:{symbol}:{client.provider_name}:{session_date}", fetch
+                ),
+                timeout,
+            )
+        except TimeoutError:
+            self.provider_working[client.provider_name] = False
+            raise
 
     def is_stale(self, key: str) -> bool:
         """Check if cache entry is stale (beyond TTL).

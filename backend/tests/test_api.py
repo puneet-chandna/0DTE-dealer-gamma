@@ -1,5 +1,7 @@
 """0DTE GEX Backend - API Tests."""
 
+import asyncio
+import time
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -9,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.routes import gex as gex_routes
+from app.api.routes.data import get_risk_free_rate
 from app.core.advanced_analytics import reset_advanced_analytics_state
 from app.core.base_provider import SymbolNotFoundError
 from app.main import app
@@ -60,6 +63,27 @@ class TestHealthEndpoints:
         with pytest.raises(SymbolNotFoundError):
             await cache.fetch_gex_chain(tradier, "ZZZZ")
         assert reported() == ("tradier", "healthy")
+
+        async def slow(**_):
+            await asyncio.sleep(5)
+
+        chain.side_effect = slow
+        with pytest.raises(TimeoutError):
+            await cache.fetch_gex_chain(tradier, "SPX", timeout=0.01)
+        assert reported() == ("tradier", "failing")
+
+    async def test_one_thread_waits_for_the_rate_however_many_people_ask(self, monkeypatch):
+        cache, waiting = GEXCache(), []
+        provider = SimpleNamespace(
+            refresh=lambda: (waiting.append(1), time.sleep(0.05)), get_rate_info=lambda: {"rate": 0.04}
+        )
+        monkeypatch.setattr("app.api.routes.data.get_cache", lambda: cache)
+        monkeypatch.setattr("app.core.rate_provider.get_rate_provider", lambda: provider)
+
+        answers = await asyncio.gather(*(get_risk_free_rate() for _ in range(16)))
+
+        assert answers == [{"rate": 0.04}] * 16
+        assert waiting == [1]
 
 
 @pytest.mark.parametrize(

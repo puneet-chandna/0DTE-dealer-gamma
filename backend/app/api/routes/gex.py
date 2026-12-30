@@ -3,7 +3,6 @@
 Provides real-time GEX data, strike breakdowns, and market regime detection.
 """
 
-import asyncio
 import logging
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -73,7 +72,11 @@ async def _get_live_gex_snapshot(symbol: str, provider: str | None = None) -> di
     )
 
     # Fetch filtered data
-    options_df, spot_price = await get_cache().fetch_gex_chain(data_client, symbol)
+    options_df, spot_price = await get_cache().fetch_gex_chain(
+        data_client,
+        symbol,
+        timeout=get_live_fetch_timeout_seconds(data_client.provider_name),
+    )
 
     if options_df.empty:
         raise RuntimeError(f"{data_client.provider_name} returned no contracts for {symbol}")
@@ -260,10 +263,7 @@ async def _resolve_best_snapshot_payload(
 
     live_error: Exception | None = None
     try:
-        live_snapshot = await asyncio.wait_for(
-            _get_live_gex_snapshot(symbol, active_provider),
-            timeout=get_live_fetch_timeout_seconds(active_provider),
-        )
+        live_snapshot = await _get_live_gex_snapshot(symbol, active_provider)
 
         if _snapshot_is_mock(live_snapshot):
             live_error = RuntimeError("live provider returned mock data")

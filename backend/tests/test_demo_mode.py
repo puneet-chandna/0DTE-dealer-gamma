@@ -411,6 +411,19 @@ def test_demo_history_never_runs_past_the_current_time(now, first, last):
     assert service.get_current_snapshot("SPX", now=now).spot_price == snapshots[-1].spot_price
 
 
+@pytest.mark.parametrize("interval", ["5m", "1h", "1d", "1wk"])
+def test_demo_history_in_larger_steps_is_never_in_the_future(interval):
+    from app.core.demo_data import DemoDataService
+
+    now = datetime(2026, 12, 30, 11, 0, tzinfo=ET)
+    snapshots = DemoDataService().get_historical_snapshots(
+        "SPX", date(2026, 12, 14), now.date(), interval, now=now
+    )
+
+    assert snapshots
+    assert all(snapshot.timestamp <= now for snapshot in snapshots)
+
+
 def test_demo_history_endpoint_returns_the_whole_session():
     response = client.get(
         "/api/gex/historical",
