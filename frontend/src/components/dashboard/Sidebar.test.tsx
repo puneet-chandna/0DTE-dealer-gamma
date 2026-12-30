@@ -71,6 +71,20 @@ describe('Sidebar layout variants', () => {
     expect(screen.getByRole('region', { name: 'Current readings' })).toHaveTextContent('Net GEX—Calls—Puts—');
   });
 
+  it('shows the Hawkes score and the flows that need no price move, and leaves them out when a capture has none', () => {
+    const { rerender } = render(<Sidebar gexData={{ ...sampleGex, advanced_analytics: {
+      smoothed_net_gex: null,
+      hawkes: { call_intensity: 1.2, put_intensity: 3.4, net_toxicity: -2.2, squeeze_score: 0.62, baseline_ready: true },
+      charm_vanna: { charm_flow: 2.4e6, vanna_flow: -6.41e5, net_hidden_flow: 1.759e6 },
+    } as unknown as GEXSnapshot['advanced_analytics'] }} />);
+    expect(screen.getByRole('heading', { name: 'Hawkes activity' })).toBeInTheDocument();
+    expect(screen.getByText('62 / 100')).toBeInTheDocument();
+    expect(screen.queryByText(/still learning/i)).not.toBeInTheDocument();
+    expect(screen.getByText('−$641K')).toHaveClass('minus');
+    rerender(<Sidebar gexData={sampleGex} />);
+    expect(screen.queryByRole('heading', { name: 'Hawkes activity' })).not.toBeInTheDocument();
+  });
+
   it('labels zero gamma as below range when no in-range crossing exists', () => {
     render(<Sidebar gexData={{
       ...sampleGex, zero_gamma_level: 5200, spot_price: 6420, dominant_strike: 6400,

@@ -1,11 +1,12 @@
 'use client';
 
-import { memo, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
+import { memo, useId, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
 import { useElementSize, type ElementSize } from '@/hooks/useElementSize';
 import {
   cleanStrikes, formatClock, sessionDomain, splitAtGaps, strikeStep, strikesNearSpot,
   type StrikeExposure, type TimedValue,
 } from '@/lib/ladder';
+import { signClass } from '@/components/ui/Figure';
 import { formatGEX } from '@/lib/utils';
 
 export type StrikeRange = 'near' | 'all';
@@ -87,7 +88,7 @@ function Label({ text, x, y, anchor, rem, strong }: { text: string; x: number; y
   const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
   return <>
     <rect x={left - rem * 0.2} y={y - rem * 0.62} width={width + rem * 0.4} height={rem * 1.24} fill="var(--bg)" />
-    <text x={x} y={y + rem * 0.34} textAnchor={anchor} className={strong ? 'strong' : undefined}>{text}</text>
+    <text x={x} y={y + rem * 0.34} textAnchor={anchor} className={signClass(text) || (strong ? 'strong' : undefined)}>{text}</text>
   </>;
 }
 
@@ -298,15 +299,28 @@ function NetGexStrip({ points, x, left, right, top, bottom, rem, day }: { day?: 
   const middle = (chartTop + chartBottom) / 2;
   const y = (value: number) => middle - (value / largest) * ((chartBottom - chartTop) / 2);
   const last = points.at(-1);
+  const ink = useId();
   return <g>
+    {/* One colour above zero and another below it, changing exactly on the line. */}
+    <defs>{(['line', 'fill'] as const).map((part) => <linearGradient key={part} id={`${ink}-${part}`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={chartTop} y2={chartBottom}>
+      {([[0, '--pos', 0.34], [0.5, '--pos', 0.06], [0.5, '--neg', 0.06], [1, '--neg', 0.34]] as const).map(([offset, colour, fade], index) => <stop key={index} offset={offset} stopColor={`var(${colour})`} stopOpacity={part === 'fill' ? fade : 1} />)}
+    </linearGradient>)}</defs>
     <text className="strong" x={left} y={top + rem * 1.7} style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 500 }}>Net GEX {dayLabel(day)}</text>
     {points.length > 0 && <text x={left + rem * (day ? 11 : 8.5)} y={top + rem * 1.7}>{points.length === 1 ? 'The line grows while the app is open.' : `Recorded since ${formatClock(points[0].minutes)}`}</text>}
     <line x1={left} x2={right} y1={middle} y2={middle} stroke="#4a4a46" />
     {splitAtGaps(points).map((segment) => segment.length > 1
-      ? <polyline key={segment[0].minutes} points={segment.map((point) => `${x(point.minutes).toFixed(1)},${y(point.value).toFixed(1)}`).join(' ')} fill="none" stroke="var(--text)" strokeWidth={1.5} strokeLinejoin="round" />
-      : <circle key={segment[0].minutes} cx={x(segment[0].minutes)} cy={y(segment[0].value)} r={2.5} fill="var(--text)" />)}
-    {last && <text className="strong halo" x={Math.min(x(last.minutes) + rem * 0.6, right)} y={y(last.value) + (last.value < 0 ? rem * 1.1 : -rem * 0.4)} textAnchor={x(last.minutes) + rem * 6 > right ? 'end' : 'start'}>{formatGEX(last.value)}</text>}
+      ? <NetGexSegment key={segment[0].minutes} segment={segment} x={x} y={y} zero={middle} ink={ink} />
+      : <circle key={segment[0].minutes} cx={x(segment[0].minutes)} cy={y(segment[0].value)} r={2.5} fill={signColor(segment[0].value)} />)}
+    {last && <text className={`halo ${signClass(formatGEX(last.value)) || 'strong'}`} x={Math.min(x(last.minutes) + rem * 0.6, right)} y={y(last.value) + (last.value < 0 ? rem * 1.1 : -rem * 0.4)} textAnchor={x(last.minutes) + rem * 6 > right ? 'end' : 'start'}>{formatGEX(last.value)}</text>}
   </g>;
+}
+
+function NetGexSegment({ segment, x, y, zero, ink }: { segment: TimedValue[]; x: (minutes: number) => number; y: (value: number) => number; zero: number; ink: string }) {
+  const line = segment.map((point) => `${x(point.minutes).toFixed(1)},${y(point.value).toFixed(1)}`).join(' ');
+  return <>
+    <polygon points={`${x(segment[0].minutes).toFixed(1)},${zero} ${line} ${x(segment[segment.length - 1].minutes).toFixed(1)},${zero}`} fill={`url(#${ink}-fill)`} />
+    <polyline points={line} fill="none" stroke={`url(#${ink}-line)`} strokeWidth={1.75} strokeLinejoin="round" />
+  </>;
 }
 
 function StrikeTable({ strikes }: { strikes: StrikeExposure[] }) {

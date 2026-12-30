@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { memo, useId } from 'react';
 import { Figure } from '@/components/ui/Figure';
 import { useRiskFreeRate } from '@/hooks/useAnalyticsData';
@@ -20,6 +21,35 @@ function Readings({ data }: { data: GEXSnapshot | null }) {
   </dl>;
 }
 
+/** The Hawkes-style score and the flows that need no price move, small. Dealer flows has them in full. */
+function Activity({ data }: { data: GEXSnapshot | null }) {
+  const { hawkes, charm_vanna: still } = data?.advanced_analytics ?? {};
+  if (!hawkes && !still) return null;
+  const largest = Math.max(hawkes?.call_intensity ?? 0, hawkes?.put_intensity ?? 0, 0.1);
+  return <section className="activity">
+    {hawkes && <>
+      <h2>Hawkes activity</h2>
+      <dl className="bars">
+        {([['Calls', hawkes.call_intensity, 'var(--pos)'], ['Puts', hawkes.put_intensity, 'var(--neg)']] as const).map(([label, value, color]) => <div key={label}>
+          <dt>{label}</dt><dd><Figure>{value.toFixed(2)}</Figure></dd>
+          <span aria-hidden="true" className="track"><i style={{ transform: `scaleX(${value / largest})`, background: color }} /></span>
+        </div>)}
+      </dl>
+      <dl className="readings"><dt>Squeeze score</dt><dd><Figure>{`${Number.isFinite(hawkes.squeeze_score) ? Math.round(hawkes.squeeze_score * 100) : 0} / 100`}</Figure></dd></dl>
+      {!hawkes.baseline_ready && <p className="muted small">Still learning what is normal. It needs a few captures.</p>}
+    </>}
+    {still && <>
+      <h2>If price stands still</h2>
+      <dl className="readings">
+        <dt title="What time alone would make dealers hedge in the next 30 minutes">30 minutes pass</dt><dd><Figure>{formatGEX(still.charm_flow)}</Figure></dd>
+        <dt title="What a one point fall in implied volatility would make dealers hedge">Volatility falls 1 pt</dt><dd><Figure>{formatGEX(still.vanna_flow)}</Figure></dd>
+      </dl>
+    </>}
+    {Boolean(data?.metrics?.advanced_analytics_synthetic) && <p className="notice small">Made by the demo, not from this capture.</p>}
+    <p><Link href="/dealer-flows" className="textlink">See all dealer flows</Link></p>
+  </section>;
+}
+
 function SidebarComponent({ gexData = null }: { gexData?: GEXSnapshot | null }) {
   const alertId = useId();
   const { alertThreshold, setAlertThreshold } = useUIStore();
@@ -33,6 +63,7 @@ function SidebarComponent({ gexData = null }: { gexData?: GEXSnapshot | null }) 
       <input id={alertId} className="field" type="number" min="0" step="0.5" value={alertThreshold} onChange={(event) => setAlertThreshold(Math.max(0, Number(event.target.value)))} />
       {beyond && <p role="status" className="notice small">Net GEX is past your limit</p>}
     </section>
+    <Activity data={gexData} />
     <section className="last">
       <h2>What this assumes</h2>
       <p className="prose">Dealers are long calls and short puts. Open interest does not show who holds what, so treat this as an estimate. <button type="button" className="textlink" onClick={() => show('help')}>Method and limits</button></p>
