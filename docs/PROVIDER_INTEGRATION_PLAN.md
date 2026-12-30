@@ -1,7 +1,7 @@
 # Provider Integration and Remaining Work Plan
 
 Reviewed on **2026-10-14** against implementation commit `bad0579`, merged into
-`main` through [PR #9](https://github.com/puneet-chandna/0DTE-dealer-gamma/pull/9).
+`main` through [PR #9](https://github.com/puneet-chandna/rehedge/pull/9).
 Completed checkboxes describe implemented
 behavior; live provider acceptance and cloud rollout remain separate milestones.
 
@@ -31,7 +31,7 @@ then complete capability handling and shared-history support where needed.
 
 ### Validation baseline
 
-The [CI run for `bad0579`](https://github.com/puneet-chandna/0DTE-dealer-gamma/actions/runs/38500293782)
+The [CI run for `bad0579`](https://github.com/puneet-chandna/rehedge/actions/runs/38500293782)
 passed all five jobs on `namespace-profile-puneet-chandna`: backend Ruff,
 **515 backend tests with six integration tests excluded**, frontend ESLint,
 **203 frontend tests**, and the production build. Local type checking,

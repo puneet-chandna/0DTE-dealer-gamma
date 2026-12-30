@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="assets/0dte-poster-brutalist.svg" alt="0DTE Dealer GEX Monitor: illustrative gamma exposure chart" width="900" />
+  <img src="assets/0dte-poster-brutalist.svg" alt="Rehedge, a dealer GEX monitor: illustrative gamma exposure chart" width="900" />
 </p>
 
-# 0DTE Dealer Gamma Exposure (GEX) Monitor
+# Rehedge
+
+A dealer gamma exposure (GEX) monitor. **Rehedge was called 0DTE-dealer-gamma until December 2026.** Old links to this repository lead here.
 
 <p align="center">
   <strong>Read the options landscape. Explore the session.</strong><br />
@@ -74,7 +76,37 @@ for provider caveats and interpretation limits.
 
 ---
 
+## Install
+
+These work from version 0.9.0 on. Everything runs on your own computer, and captures stay there.
+
+**Desktop app**, for Linux and macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | sh -s -- --desktop
+```
+
+On Ubuntu and Debian, releases signed for apt then update with the rest of the system through `sudo apt update && sudo apt upgrade`. The installer says when it adds that update source; if it does not, run it again to update. You can also download it from the [releases page](https://github.com/puneet-chandna/rehedge/releases).
+
+**In your browser**, on any system. This installs the `rehedge` command, which starts the app and opens it:
+
+```bash
+# Linux and macOS
+curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | sh
+```
+
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.ps1 | iex
+```
+
+Run the same command again to update. To use Tradier, put `TRADIER_API_KEY=...` in a file named `.env` in the data folder that `rehedge` prints when it starts, then start it again.
+
+---
+
 ## Quick Start
+
+To work on the code instead, run it from source.
 
 **Prerequisites:** Python **3.12 or 3.13**, Node.js **20+** with **pnpm**, and
 [Bash **5.1+**](https://lists.gnu.org/archive/html/info-gnu/2020-12/msg00003.html)
@@ -87,8 +119,8 @@ not provide, including when started from Git Bash.
 ### 1. Clone
 
 ```bash
-git clone https://github.com/puneet-chandna/0DTE-dealer-gamma.git
-cd 0DTE-dealer-gamma
+git clone https://github.com/puneet-chandna/rehedge.git
+cd rehedge
 ```
 
 ### 2. Install and configure
@@ -184,7 +216,7 @@ additional commands.
     <tr><td><strong>Run locally</strong></td><td><a href="docs/LOCAL_DEVELOPMENT.md">Local development</a> · <a href="docs/LOCAL_DEVELOPMENT.md#native-windows-powershell">Windows setup</a></td></tr>
     <tr><td><strong>Read the signals</strong></td><td><a href="docs/UNDERSTANDING_GEX_DASHBOARD.md">Dashboard guide</a> · <a href="docs/ARCHITECTURE.md#gex-calculation-logic">GEX calculations</a></td></tr>
     <tr><td><strong>Explore the system</strong></td><td><a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/POSTGRES_SCHEMA.md">Database schema</a></td></tr>
-    <tr><td><strong>Integrate or deploy</strong></td><td><a href="docs/API.md">API reference</a> · <a href="docs/DEPLOYMENT.md">Deployment guide</a></td></tr>
+    <tr><td><strong>Integrate or deploy</strong></td><td><a href="docs/API.md">API reference</a> · <a href="docs/DEPLOYMENT.md">Deployment guide</a> · <a href="docs/RELEASING.md">Releases</a></td></tr>
     <tr><td><strong>Check the evidence</strong></td><td><a href="docs/BENCHMARKS.md">Benchmarks</a> · <a href="docs/bugs.md">Bug tracker</a></td></tr>
     <tr><td><strong>Plan or contribute</strong></td><td><a href="docs/PROVIDER_INTEGRATION_PLAN.md">Remaining-work plan</a> · <a href="CONTRIBUTING.md">Contribution guide</a></td></tr>
   </tbody>

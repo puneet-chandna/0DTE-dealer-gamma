@@ -1,5 +1,6 @@
 """Tests for YFinance data provider."""
 
+import threading
 from datetime import date
 
 import pandas as pd
@@ -20,6 +21,22 @@ class TestYFinanceClient:
         """Test client initialization."""
         assert client.use_spy_as_proxy is True
         assert client.SPY_TO_SPX_RATIO == 10.0
+
+    async def test_price_is_read_in_a_worker_thread(self, client, monkeypatch):
+        """Yahoo's price object downloads when it is read, which would freeze every other request."""
+        readers = []
+
+        class Prices:
+            def get(self, name):
+                readers.append(threading.current_thread())
+                return 600.0
+
+        class Ticker:
+            fast_info = Prices()
+
+        monkeypatch.setattr("app.core.yfinance_provider.yf.Ticker", lambda _symbol: Ticker())
+        assert await client.get_spot_price("SPX") == 6000.0
+        assert readers and threading.main_thread() not in readers
 
     def test_get_ticker_symbol_spx(self, client):
         """Test SPX is converted to SPY when proxy is enabled."""

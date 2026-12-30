@@ -9,9 +9,8 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { socketUrl } from '@/lib/server';
 import type { GEXUpdate, ConnectionState, ProviderName } from '@/types';
-
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8000/ws';
 
 // Reconnection configuration
 const MIN_RECONNECT_DELAY = 1000; // 1 second
@@ -147,7 +146,7 @@ export function useWebSocket<T>(
   }, []);
 
   const openConnection = useCallback((mode: 'initial' | 'retry' = 'initial') => {
-    const url = `${WS_URL}${endpoint}`;
+    const url = `${socketUrl()}${endpoint}`;
 
     if (
       wsRef.current?.readyState === WebSocket.CONNECTING ||

@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
 
+// The installable app serves these pages as plain files from its own server.
+const sameServer = process.env.NEXT_PUBLIC_SAME_SERVER === "true";
+
 const nextConfig: NextConfig = {
-  // Output standalone build for optimized Docker/Vercel deployment
-  output: "standalone",
+  // Otherwise a standalone build for Docker/Vercel deployment
+  output: sameServer ? "export" : "standalone",
+  trailingSlash: sameServer,
   outputFileTracingRoot: __dirname,
   turbopack: { root: __dirname },
 

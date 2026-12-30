@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:app": "NEXT_PUBLIC_SAME_SERVER=true next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest",

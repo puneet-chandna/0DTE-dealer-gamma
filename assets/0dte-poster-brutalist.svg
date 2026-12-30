@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" width="900" height="400">
-<title>0DTE Dealer GEX Monitor</title>
+<title>Rehedge, a dealer GEX monitor</title>
 <desc>Illustrative signed gamma exposure by strike, with an example zero gamma marker. The values are schematic, not live market data.</desc>
 <defs>
   <linearGradient id="posG" x1="0" y1="0" x2="0" y2="1">
@@ -21,7 +21,7 @@
 <!-- Title block - brutal sans-like via letter-spacing and weight -->
 <rect x="0" y="0" width="900" height="76" fill="#111"/>
 <text x="22" y="23" font-family="'Arial Black',Arial,sans-serif" font-size="9"  fill="#f7f5f0" letter-spacing="6">FINAL YEAR QUANT PROJECT · VIT CHENNAI</text>
-<text x="22" y="64" font-family="'Arial Black',Arial,sans-serif" font-size="38" fill="#f7f5f0" letter-spacing="-1">0DTE DEALER GEX MONITOR</text>
+<text x="22" y="64" font-family="'Arial Black',Arial,sans-serif" font-size="38" fill="#f7f5f0" letter-spacing="-1">REHEDGE: DEALER GEX MONITOR</text>
 
 <!-- Accent stripe -->
 <rect x="0" y="76" width="900" height="5" fill="#e8c000"/>

@@ -42,4 +42,15 @@ describe('shared desktop research navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: /commands/i }));
     expect(useOverlayStore.getState().open).toBe('menu');
   });
+
+  it('names the menu keys as the keyboard does', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const { unmount } = render(<NavBar />);
+    expect(screen.getByText('⌘ K')).toBeVisible();
+    unmount();
+    platform.mockReturnValue('Linux x86_64');
+    render(<NavBar />);
+    expect(screen.getByText('Ctrl K')).toBeVisible();
+    platform.mockRestore();
+  });
 });

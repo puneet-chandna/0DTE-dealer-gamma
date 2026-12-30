@@ -472,8 +472,10 @@ async def start_background_tasks() -> None:
     # Create shutdown event
     _shutdown_event = asyncio.Event()
 
-    # Run cache warmup first
-    await cache_warmup()
+    # Warm the cache alongside the server, so a slow or missing connection cannot delay the start
+    warmup_task = asyncio.create_task(cache_warmup())
+    warmup_task.set_name("cache_warmup")
+    _background_tasks.append(warmup_task)
 
     # Start data refresh tasks
     gex_task = asyncio.create_task(periodic_gex_refresh())

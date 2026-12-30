@@ -1,6 +1,6 @@
 # Architecture
 
-System design documentation for the 0DTE Dealer Gamma Exposure (GEX) Monitor.
+System design documentation for Rehedge, a dealer gamma exposure (GEX) monitor.
 
 ## System Overview
 
