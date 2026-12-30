@@ -348,12 +348,23 @@ draw() {
 
     # uv names each large library with its size, then names it again once it has arrived.
     function read_uv(line,   word) {
+      if (line !~ /^ *(Download|Resolved|Prepared|Installed)/) return
       split(line, word, " ")
       if (word[2] ~ /^cpython/) return
       if (word[1] == "Downloading") { sub(/^.*\(/, "", line); weight[word[2]] = line + 0; all += line; files++ }
       else if (word[1] == "Downloaded") { here += weight[word[2]]; arrived++ }
       else step = word[1] == "Resolved" ? 1 : word[1] == "Prepared" ? 2 : 3
     }
+    # Any system libraries the app needs arrive first, then everything is unpacked.
+    function read_apt(line,   field) {
+      if (line !~ /^[dp][lm]status:/ || split(line, field, ":") < 4) return
+      unpacking = field[1] == "pmstatus"
+      if (unpacking) { told = needed + (1 - needed) * field[3] / 100; detail = ""; return }
+      needed = 0.6; told = needed * field[3] / 100
+      if (split(field[4], field, " ") >= 5) detail = "system library " field[3] " of " field[5]
+    }
+    # One process keeps the time for the whole picture, because starting one for every frame is slow on a Mac.
+    function wait() { if ((ticks | getline tick) <= 0) system("sleep 1") }
     function time(s) { return s < 60 ? s " s left" : int(s / 60 + 0.5) " min left" }
     function megabytes(b) { return b < 10485760 ? sprintf("%.1f", b / 1048576) : int(b / 1048576) }
 
@@ -384,48 +395,39 @@ draw() {
       stroke["."] = "0 9.8 0 9.8"
 
       says = "Starting"; sweep = -20; spread = 6; beam = 0.45; pace = 0.055; landed = -1
+      ticks = "while sleep 0.05 && echo; do :; done 2>/dev/null" # Ends when nobody reads it any more.
       lay_out()
       while (shown < 1 || !done) {
-        if (frames++ % 3) { fflush(); system("sleep 0.042") }
-        else {
-          ask = "sleep 0.034; cat \"" work "/now\" 2>/dev/null; [ -e \"" work "/done\" ] && echo done || { [ -e \"" work "/ended\" ] && echo ended; }; echo window $(stty size <&3 2>/dev/null)"
+        if ((getline word < (work "/now")) > 0 && word != current && split(word, field, "\t") == 6) {
+          current = word; says = field[1]; from_share = field[2]; to_share = field[3]; kind = field[4]; path = field[5]; whole = field[6] + 0
+          measured = size = spent = step = told = 0; first = -1; began = clock; detail = left = ""
+        }
+        close(work "/now")
+        if ((getline word < (work "/done")) >= 0) done = 1
+        else if ((getline word < (work "/ended")) >= 0) exit 1
+        close(work "/done"); close(work "/ended")
+
+        if (frames++ % 6 == 0) {
+          ask = "echo window $(stty size <&3 2>/dev/null); date \"+clock %s\" 2>/dev/null"
           if (kind == "file") ask = ask "; [ ! -e \"" path "\" ] || echo size $(wc -c < \"" path "\")"
-          if (kind == "apt") ask = ask "; tail -n 5 \"" path "\" | grep \"^[dp][lm]status:\""
-          if (frames % 9 == 1) {
-            ask = ask "; date \"+clock %s\" 2>/dev/null"
-            if (kind == "uv") { ask = ask "; grep -E \"^ *(Download|Resolved|Prepared|Installed)\" \"" path "\""; all = here = files = arrived = step = 0 }
-          }
-          while ((ask | getline line_in) > 0) {
-            if (line_in == "done") done = 1
-            else if (line_in == "ended") exit 1
-            else if (split(line_in, field, "\t") == 6) {
-              if (line_in == current) continue
-              current = line_in; says = field[1]; from_share = field[2]; to_share = field[3]; kind = field[4]; path = field[5]; whole = field[6] + 0
-              measured = size = spent = step = told = 0; first = -1; began = clock; detail = left = ""
-            }
-            else if (line_in ~ /^window /) {
-              split(line_in, field, " ")
-              if (field[2] > 0 && (field[2] != rows || field[3] != columns)) {
-                rows = field[2]; columns = field[3]
-                lay_out(); print "\033[H\033[J"; if (roomy) print "\n  " title "\n\n"
-              }
-            }
-            else if (line_in ~ /^size /) {
-              size = substr(line_in, 6) + 0
+          while ((ask | getline word) > 0) {
+            split(word, field, " ")
+            if (field[1] == "clock") clock = field[2] + 0
+            else if (field[1] == "size") {
+              size = field[2] + 0
               if (first < 0) first = size # What an earlier try had already brought.
+            } else if (field[2] > 0 && field[3] > 0 && (field[2] != rows || field[3] != columns)) {
+              rows = field[2]; columns = field[3]
+              lay_out(); print "\033[H\033[J"; if (roomy) print "\n  " title "\n\n"
             }
-            else if (line_in ~ /^clock /) clock = substr(line_in, 7) + 0
-            else if (kind == "apt" && split(line_in, field, ":") > 3) {
-              # Any system libraries the app needs arrive first, then everything is unpacked.
-              unpacking = field[1] == "pmstatus"
-              if (field[1] == "dlstatus") { needed = 0.6; told = needed * field[3] / 100 }
-              else { told = needed + (1 - needed) * field[3] / 100; detail = "" }
-              if (field[1] == "dlstatus" && split(field[4], field, " ") >= 5) detail = "system library " field[3] " of " field[5]
-            }
-            else if (kind == "uv") read_uv(line_in)
           }
           close(ask)
           if (!began) began = clock
+          if (kind == "uv" || kind == "apt") {
+            all = here = files = arrived = step = 0
+            while ((getline word < path) > 0) if (kind == "uv") read_uv(word); else read_apt(word)
+            close(path)
+          }
         }
 
         spent += pace
@@ -451,18 +453,18 @@ draw() {
         else if (!done && shown > 0.99) shown = 0.99
         born = least(1, born + pace / 0.9)
         sweep += width * pace / 1.9; if (sweep > width * 1.6) sweep = -14
-        frame()
+        frame(); wait()
       }
       says = old == "" ? "Installed" : "Updated"; detail = ""
       # The end: one last pass of light over the finished day, or the last wheel dropping into place.
       if (old == "") {
         beam = 0.75; spread = width / 9
-        for (sweep = -width / 5; sweep < width * 1.3; sweep += width / 17) { frame(); system("sleep 0.035") }
+        for (sweep = -width / 5; sweep < width * 1.3; sweep += width / 17) { frame(); wait() }
       } else {
         beam = 0
         for (landed = 0; landed < 1.7; landed += pace) {
           flash = landed < 0.11 ? landed / 0.11 : exp(-(landed - 0.11) * 3.2)
-          frame(); system("sleep 0.035")
+          frame(); wait()
         }
         flash = 0
       }

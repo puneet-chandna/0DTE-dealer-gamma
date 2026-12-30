@@ -12,9 +12,11 @@ import json
 import os
 import re
 import select
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -60,7 +62,7 @@ LOOKS = [
 ]
 
 
-def run_in_terminal(command, size, env):
+def run_in_terminal(command, size, env, limit=240):
     """Runs a command in a pseudo terminal. Returns its exit code and what it printed, with the times."""
     rows, columns = map(int, size.split("x"))
     start = time.time()
@@ -69,12 +71,23 @@ def run_in_terminal(command, size, env):
         from winpty import PtyProcess  # Windows' own pseudo console, the one Windows Terminal uses.
 
         process = PtyProcess.spawn(command, dimensions=(rows, columns), env=env)
-        while True:
-            try:
-                events.append((time.time() - start, process.read(65536)))
-            except EOFError:
-                break
-        return process.wait(), events
+
+        def read():
+            while True:
+                try:
+                    events.append((time.time() - start, process.read(65536)))
+                except EOFError:
+                    return
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        while reader.is_alive() and process.isalive() and time.time() - start < limit:
+            reader.join(0.2)
+        if process.isalive():
+            process.terminate(force=True)
+            return "nothing, because it took too long", events
+        reader.join(2)
+        return process.exitstatus, events
 
     import fcntl
     import pty
@@ -87,7 +100,10 @@ def run_in_terminal(command, size, env):
         os.execvpe(command[0], command, env)
     text = codecs.getincrementaldecoder("utf-8")("replace")
     while True:
-        select.select([terminal], [], [])
+        if not select.select([terminal], [], [], max(0, start + limit - time.time()))[0]:
+            os.killpg(child, signal.SIGKILL)
+            os.waitpid(child, 0)
+            return "nothing, because it took too long", events
         try:
             data = os.read(terminal, 65536)
         except OSError:  # Linux says it this way when the last program has gone.
