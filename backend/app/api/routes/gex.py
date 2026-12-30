@@ -47,14 +47,14 @@ router = APIRouter(dependencies=[Depends(validate_provider_query)])
 ET = ZoneInfo("America/New_York")
 # A whole session of one-minute snapshots, with room to spare
 MAX_DEMO_HISTORY = 500
-# Quotes go bad once the market closes. A refusal then stands for this long, because asking the
-# source again with every request made the page wait for the same answer.
-CLOSED_RETRY_SECONDS = 120
+# Quotes don't move once the market has closed, and they soon go bad. An answer then stands for this
+# long, because asking again with every request kept the app busy all night.
+CLOSED_RETRY_SECONDS = 900
 # A capture from this close to the end of the session is the best there will be until the next one.
 FINAL_STRETCH = timedelta(minutes=30)
 # After the close an earlier capture is as good, so a slow source gets this long before it is shown.
 CLOSED_WAIT_SECONDS = 1
-_refused_at: dict[str, float] = {}
+_asked_after_close: dict[str, float] = {}
 _live_fetches: dict[str, asyncio.Task[dict]] = {}
 # Module-level instances (lazy initialization)
 _gex_calculator: GEXCalculator | None = None
@@ -239,15 +239,17 @@ async def _fetch_usable_snapshot(
     legacy_key: str | None,
 ) -> dict:
     """Fetch the live chain and keep the result, or say why it can't be used."""
-    refused_at = _refused_at.get(cache_key)
-    if refused_at and not is_market_open() and monotonic() - refused_at < CLOSED_RETRY_SECONDS:
-        raise RuntimeError("the market is closed and its last quotes can't be used")
+    closed = not is_market_open()
+    asked_at = _asked_after_close.get(cache_key)
+    if asked_at and closed and monotonic() - asked_at < CLOSED_RETRY_SECONDS:
+        raise RuntimeError("the market is closed and the source has already been asked")
 
     live_snapshot = await _get_live_gex_snapshot(symbol, provider)
+    if closed:
+        _asked_after_close[cache_key] = monotonic()
     if _snapshot_is_mock(live_snapshot):
         raise RuntimeError("live provider returned mock data")
     if not is_snapshot_replay_eligible(live_snapshot):
-        _refused_at[cache_key] = monotonic()
         raise RuntimeError("live provider returned a low-quality snapshot")
 
     cache.update_spot_price(live_snapshot["spot_price"], symbol=symbol, provider=provider)

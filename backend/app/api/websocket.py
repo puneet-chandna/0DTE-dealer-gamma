@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.api.dependencies import provider_error_message
-from app.api.routes.gex import _snapshot_is_mock
+from app.api.routes.gex import _resolve_best_snapshot_payload, _snapshot_is_mock
 from app.config import Settings, get_settings
 from app.core.advanced_analytics import enrich_snapshot_with_advanced_analytics
 from app.core.data_acquisition import is_market_open
@@ -368,6 +368,18 @@ async def _get_gex_update(
             cached,
             active_provider,
             is_stale=False,
+        )
+
+    if not is_market_open():
+        # The pages ask for the same thing after the close, so one answer serves them all.
+        payload = await _resolve_best_snapshot_payload(
+            symbol=symbol,
+            active_provider=active_provider,
+            default_provider=default_provider,
+            cache=cache,
+        )
+        return _build_live_ws_payload_from_snapshot(
+            _coerce_gex_snapshot(payload), active_provider, is_stale=cache.is_stale(cache_key)
         )
 
     # If no cached data, fetch fresh data via data provider

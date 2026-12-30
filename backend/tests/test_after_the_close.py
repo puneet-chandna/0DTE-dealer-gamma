@@ -6,7 +6,9 @@ from time import monotonic
 
 import pytest
 
+from app.api import websocket
 from app.api.routes import gex
+from app.config import get_settings
 from app.core.market_calendar import ET, session_close
 from app.models.schemas import GEXSnapshot
 from app.services.cache import GEXCache
@@ -41,7 +43,7 @@ def closed(monkeypatch):
     monkeypatch.setattr(gex, "_get_live_gex_snapshot", live)
     monkeypatch.setattr(gex, "_get_latest_persisted_snapshot", saved)
     monkeypatch.setattr(gex, "CLOSED_WAIT_SECONDS", 0.05)
-    monkeypatch.setattr(gex, "_refused_at", {})
+    monkeypatch.setattr(gex, "_asked_after_close", {})
     monkeypatch.setattr(gex, "_live_fetches", {})
     source["cache"] = GEXCache()
     return source
@@ -84,6 +86,28 @@ async def test_bad_quotes_are_not_asked_for_again_with_every_request(closed):
     closed["usable"] = False
     for _ in range(3):
         assert (await ask(closed))["timestamp"] == CLOSE - timedelta(hours=1)
+    assert closed["asked"] == 1
+
+
+async def test_good_quotes_are_asked_for_once_and_then_kept(closed):
+    first = await ask(closed)
+    closed["cache"]._get_ttl = lambda _key: timedelta(0)  # As if the usual half minute had passed
+    assert (await ask(closed))["timestamp"] == first["timestamp"] == CLOSE + timedelta(hours=1)
+    assert closed["asked"] == 1
+
+
+async def test_the_live_stream_shares_the_answer_instead_of_asking_every_few_seconds(
+    closed, monkeypatch
+):
+    closed["usable"] = False
+    monkeypatch.setattr(websocket, "is_market_open", lambda *_: False)
+    monkeypatch.setattr(websocket, "get_cache", lambda: closed["cache"])
+    await ask(closed)
+    for _ in range(3):
+        update = await websocket._get_gex_update(
+            get_settings(), symbol="SPX", provider="yfinance"
+        )
+        assert update["spot_price"] == 7300 and update["is_stale"] is True
     assert closed["asked"] == 1
 
 

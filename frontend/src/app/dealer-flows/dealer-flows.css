@@ -7,6 +7,10 @@
 .flows-page .board .pane > h2 { margin-bottom: .3rem; }
 .flows-page .activity-pane > .small { margin-top: .5rem; }
 
+/* Beside the profile's name the sentence needs a second line. Its room is kept, so the map stays put. */
+@container flows (max-width: 1720px) {
+  .map-says { min-height: 4.5rem; }
+}
 @container flows (max-width: 1100px) {
   .flows-page .board { grid-template-columns: minmax(0, 1fr); grid-template-rows: 32rem auto 22rem; }
   .activity-panel .plot { min-height: 14rem; }

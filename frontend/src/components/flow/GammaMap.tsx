@@ -143,7 +143,7 @@ export function GammaMap({ field, path, compact = false, ended = false }: GammaM
         <button type="button" aria-pressed={wholeDay} onClick={() => setWholeDay(true)}>Whole day</button>
       </div>}
     </div>
-    <p id={said} className="map-says" aria-live="polite"><strong>{reading.lead}</strong> {reading.detail}</p>
+    <p id={said} className="map-says" aria-live="polite" style={beside ? { maxWidth: right } : undefined}><strong>{reading.lead}</strong> {reading.detail}</p>
     <div ref={plotRef} className="plot" role="group" tabIndex={0} aria-label="Gamma map. Move over prices and times with the arrow keys." aria-describedby={said}
       onPointerMove={follow} onPointerDown={follow} onPointerLeave={() => setAim(null)} onBlur={() => setAim(null)} onKeyDown={onKeyDown}>
       {drawn && <>

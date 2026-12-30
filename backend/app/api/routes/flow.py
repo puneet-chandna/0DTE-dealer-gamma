@@ -13,6 +13,7 @@ from app.api.dependencies import (
 from app.api.routes.gex import _get_demo_anchor_snapshot, _get_replay_snapshot, get_gex_calculator
 from app.config import get_settings
 from app.core import ProviderRegistry
+from app.core.dealer_map import Book
 from app.core.demo_data import get_demo_data_service
 from app.models.schemas import GEXSnapshot
 from app.services.flow import get_flow_service
@@ -24,21 +25,24 @@ router = APIRouter(dependencies=[Depends(validate_provider_query)])
 
 async def _source(
     symbol: str, provider: str | None, demo: bool
-) -> tuple[str, str, GEXSnapshot | None]:
-    """Return the symbol, the provider and, in the demo, the capture it is showing right now."""
+) -> tuple[str, str, GEXSnapshot | None, Book | None]:
+    """Return the symbol, the provider and, in the demo, the capture it is showing right now.
+
+    A made-up capture comes with its contracts. Those of a saved one are in the history.
+    """
     symbol = symbol.strip().upper()
     active = ProviderRegistry.resolve_provider_name(
         provider, default_provider=get_settings().data_provider
     )
     if not demo:
-        return symbol, active, None
+        return symbol, active, None, None
     playing = await _get_replay_snapshot(symbol=symbol, provider=active)
-    if playing is None:
-        anchor = await _get_demo_anchor_snapshot(symbol=symbol, provider=active)
-        playing = get_demo_data_service().get_current_snapshot(
-            symbol=symbol, anchor_snapshot=anchor, provider=active
-        )
-    return symbol, active, playing
+    if playing is not None:
+        return symbol, active, playing, None
+    anchor = await _get_demo_anchor_snapshot(symbol=symbol, provider=active)
+    made_up = get_demo_data_service()
+    playing = made_up.get_current_snapshot(symbol=symbol, anchor_snapshot=anchor, provider=active)
+    return symbol, active, playing, made_up.get_day_book(symbol, playing, anchor)
 
 
 @router.get("/map")
@@ -52,10 +56,14 @@ async def get_dealer_map(
     Returns net GEX in millions of dollars per 1% move, and the dollars dealers would have to buy or
     sell from now on to stay hedged. Dealers are assumed to own the calls and to have sold the puts.
     """
-    symbol, active, playing = await _source(symbol, provider, demo)
+    symbol, active, playing, book = await _source(symbol, provider, demo)
     try:
         result = await get_flow_service().map(
-            provider=active, symbol=symbol, calculator=get_gex_calculator(), playing=playing
+            provider=active,
+            symbol=symbol,
+            calculator=get_gex_calculator(),
+            playing=playing,
+            made_up=book,
         )
     except Exception as exc:
         logger.error("Dealer map failed for %s/%s: %s", active, symbol, exc)
@@ -77,6 +85,6 @@ async def get_trading_activity(
     The pace is counted between saved captures, so it needs the app to have been open. `fit` is null
     until there is half an hour to fit.
     """
-    symbol, active, playing = await _source(symbol, provider, demo)
+    symbol, active, playing, _ = await _source(symbol, provider, demo)
     result = await get_flow_service().activity(provider=active, symbol=symbol, playing=playing)
     return {"symbol": symbol, "provider": active, "is_demo": demo, **result}

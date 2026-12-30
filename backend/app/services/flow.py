@@ -58,13 +58,15 @@ class FlowService:
         symbol: str,
         calculator: GEXCalculator,
         playing: GEXSnapshot | None = None,
+        made_up: Book | None = None,
     ) -> dict[str, Any]:
         """Return the dealer map for the latest chain, or for the capture the demo is playing."""
-        chain = (
-            await self._live_chain(provider, symbol, calculator)
-            if playing is None
-            else await self._demo_chain(provider, symbol, calculator, playing)
-        )
+        if playing is None:
+            chain = await self._live_chain(provider, symbol, calculator)
+        elif made_up is not None:
+            chain = Chain(made_up, playing.spot_price, playing.timestamp.astimezone(ET))
+        else:
+            chain = await self._demo_chain(provider, symbol, calculator, playing)
         key = (provider, symbol, chain.captured_at, chain.spot_price)
         async with self._pricing:
             if key not in self._maps:
