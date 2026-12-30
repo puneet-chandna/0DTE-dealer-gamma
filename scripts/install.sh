@@ -231,7 +231,9 @@ run() {
 attempt() {
   if [ -z "$drawing" ]; then "$@"; return; fi
   "$@" & child=$!
-  wait "$child" && child=
+  code=0; wait "$child" || code=$?
+  child=
+  return "$code"
 }
 
 stopped() {
@@ -259,7 +261,10 @@ installed() {
 fetch() {
   length=0
   if [ -n "$drawing" ]; then
-    length=$(curl -fsSLI "$files/$1" 2>/dev/null | awk 'tolower($1) == "content-length:" { n = $2 + 0 } END { print n + 0 }') || length=0
+    # Only for the percentage, so it may fail and must not hold anyone up.
+    if attempt curl -fsSLI --max-time 5 -o "$work/headers" "$files/$1" 2>/dev/null; then
+      length=$(awk 'tolower($1) == "content-length:" { n = $2 + 0 } END { print n + 0 }' "$work/headers")
+    fi
   fi
   if [ "$length" != 0 ]; then now "Downloading" "$2" "$3" file "$work/$1" "$length"; else now "Downloading $1" "$2" "$3" wait 20; fi
   if [ -n "$drawing" ]; then quiet=-sS; else quiet=--progress-bar; fi
@@ -357,8 +362,8 @@ install_desktop() {
   esac
   if [ "$system" = Linux ] && command -v apt-get >/dev/null 2>&1; then kind=debian arch=$debian; ask_password; fi
   run "install_$kind" "$arch"
-  if [ "$kind" = debian ]; then installed "Open it from your apps, or type: ${bold}rehedge$plain" "${soft}It updates with the rest of your system, through apt.$plain"
-  else installed "Open it from your applications." "${soft}Run this again to update it.$plain"; fi
+  if [ "$kind" = debian ] && [ -e /etc/apt/sources.list.d/rehedge.sources ]; then installed "Open it from your apps, or type: ${bold}rehedge$plain" "${soft}It updates with the rest of your system, through apt.$plain"
+  else installed "Open it from your apps." "${soft}Run this again to update it.$plain"; fi
 }
 
 # Everything runs from here, so a download that is cut short does nothing.

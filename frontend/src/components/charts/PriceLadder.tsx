@@ -29,11 +29,14 @@ function strikeWindow(sorted: StrikeExposure[], spot: number, range: StrikeRange
   // Then widen it to hold everywhere price has been today, as far as rows near spot stay readable.
   // Half a step more on each side, so a high or low between two strikes is not cut off.
   const half = strikeStep(sorted) / 2;
-  const prices = path.flatMap((point) => [point.value - half, point.value + half]);
-  const low = Math.min(near[0].strike, chosen[0].strike, ...prices);
-  const high = Math.max(near[near.length - 1].strike, chosen[chosen.length - 1].strike, ...prices);
-  const day = sorted.filter((point) => point.strike >= low && point.strike <= high);
-  return range === 'all' || day.length * rem * 1.5 <= plotHeight ? day : near;
+  const prices = path.map((point) => point.value);
+  const holding = (margin: number) => {
+    const low = Math.min(near[0].strike, chosen[0].strike, Math.min(...prices) - margin);
+    const high = Math.max(near[near.length - 1].strike, chosen[chosen.length - 1].strike, Math.max(...prices) + margin);
+    return sorted.filter((point) => point.strike >= low && point.strike <= high);
+  };
+  if (range === 'all') return holding(half);
+  return [holding(half), holding(0)].find((day) => day.length * rem * 1.5 <= plotHeight) ?? near;
 }
 
 interface Scale {

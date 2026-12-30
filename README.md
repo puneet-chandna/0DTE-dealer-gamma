@@ -42,7 +42,7 @@ curl -fsSL https://rehedge.in/install.sh | sh
 irm https://rehedge.in/install.ps1 | iex
 ```
 
-On Ubuntu and Debian the desktop app updates with the rest of your system, through `apt`. Everywhere else, run the same command again. You can read the scripts first, [install.sh](scripts/install.sh) and [install.ps1](scripts/install.ps1), or download a file from the [releases page](https://github.com/puneet-chandna/rehedge/releases).
+To update, run the same command again. On Ubuntu and Debian the desktop app updates with the rest of your system instead, through `apt`, when the installer says so. You can read the scripts first, [install.sh](scripts/install.sh) and [install.ps1](scripts/install.ps1), or download a file from the [releases page](https://github.com/puneet-chandna/rehedge/releases).
 
 New to this? Press <kbd>D</kbd> in the app for made-up data that works at any hour, and <kbd>?</kbd> for what each word means.
 

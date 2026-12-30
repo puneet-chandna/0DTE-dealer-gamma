@@ -25,5 +25,10 @@ body:
   - type: textarea
     attributes:
       label: Log
-      description: The last lines of rehedge.log, in the folder the app prints when it starts. Remove any API key first.
+      description: |
+        The last lines, with any API key removed. The file is
+        `~/.local/share/rehedge/rehedge.log` on Linux,
+        `~/Library/Application Support/rehedge/rehedge.log` on macOS,
+        `%LOCALAPPDATA%\rehedge\rehedge.log` on Windows,
+        and `.local-run/dev.log` in the repository when you run from source.
       render: text

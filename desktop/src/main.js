@@ -102,7 +102,7 @@ function createWindow() {
   });
   // The loading page draws itself from nothing, so ready-to-show would come too late. Maximizing
   // also shows the window. Both wait for the page, or people see a white flash.
-  window.webContents.once('did-finish-load', () => { if (state.maximized) window.maximize(); else window.show(); });
+  window.webContents.once('did-finish-load', () => { if (state.maximized) window.maximize(); window.show(); });
   window.on('close', saveState);
   window.on('closed', () => { window = null; });
   guardNavigation(window.webContents);

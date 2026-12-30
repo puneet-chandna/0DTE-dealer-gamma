@@ -51,6 +51,12 @@ describe('PriceLadder', () => {
     expect(Math.min(...tops)).toBeGreaterThan(Number(container.querySelector('#ladder-clip rect')!.getAttribute('y')));
   });
 
+  it('still holds the day when only the extra margin does not fit', () => {
+    const { container } = render(<PriceLadder {...props} path={[{ minutes: 575, value: 7400 }, { minutes: 576, value: 7635 }, { minutes: 577, value: 7403.5 }]} />);
+    const tops = container.querySelector('polyline')!.getAttribute('points')!.split(' ').map((point) => Number(point.split(',')[1]));
+    expect(Math.min(...tops)).toBeGreaterThan(Number(container.querySelector('#ladder-clip rect')!.getAttribute('y')));
+  });
+
   it('follows a new capture', () => {
     const { rerender } = render(<PriceLadder {...props} />);
     rerender(<PriceLadder {...props} strikes={chain.map((point) => ({ ...point, gex: -point.gex }))} />);
