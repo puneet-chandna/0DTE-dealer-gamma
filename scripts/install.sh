@@ -363,7 +363,7 @@ draw() {
       needed = 0.6; told = needed * field[3] / 100
       if (split(field[4], field, " ") >= 5) detail = "system library " field[3] " of " field[5]
     }
-    # One process keeps the time for the whole picture, because starting one for every frame is slow on a Mac.
+    # One process keeps the time for the whole picture, because starting one for every frame can be slow on a Mac.
     function wait() { if ((ticks | getline tick) <= 0) system("sleep 1") }
     function time(s) { return s < 60 ? s " s left" : int(s / 60 + 0.5) " min left" }
     function megabytes(b) { return b < 10485760 ? sprintf("%.1f", b / 1048576) : int(b / 1048576) }
@@ -395,7 +395,8 @@ draw() {
       stroke["."] = "0 9.8 0 9.8"
 
       says = "Starting"; sweep = -20; spread = 6; beam = 0.45; pace = 0.055; landed = -1
-      ticks = "while sleep 0.05 && echo; do :; done 2>/dev/null" # Ends when nobody reads it any more.
+      # Both end when nobody reads them any more.
+      ticks = "perl -e \"\\$| = 1; while (select(undef, undef, undef, 0.05) == 0) { print 1, chr 10 or exit }\" 2>/dev/null || while sleep 0.05 && echo; do :; done 2>/dev/null"
       lay_out()
       while (shown < 1 || !done) {
         if ((getline word < (work "/now")) > 0 && word != current && split(word, field, "\t") == 6) {

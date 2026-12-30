@@ -37,8 +37,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-command, os: ubuntu-latest, options: "" }
-          - { name: linux-deb, os: ubuntu-latest, options: --desktop, look: SIZE=24x80 COLORTERM= }
+          - { name: linux-command, os: ubuntu-latest, options: "", look: SIZE=24x80 COLORTERM= }
+          - { name: linux-deb, os: ubuntu-latest, options: --desktop, look: SIZE=24x80 }
           - { name: linux-appimage, os: ubuntu-latest, options: --desktop, container: "fedora:latest" }
           - { name: mac-command, os: macos-latest, options: "", look: SIZE=24x80 COLORTERM= TERM_PROGRAM=Apple_Terminal TERM_PROGRAM_VERSION=455 }
           - { name: mac-app, os: macos-latest, options: --desktop, look: SIZE=40x130 }
@@ -115,7 +115,7 @@ jobs:
         timeout-minutes: 5
         run: |
           echo "@${{ matrix.shell }} -c \"$INSTALLER\"" > update.cmd
-          python scripts/test_installers.py record update.cast update SIZE=30x120 -- cmd.exe /c update.cmd
+          python scripts/test_installers.py record update.cast update SIZE=30x120 -- cmd.exe //c update.cmd # Git Bash would read /c as a folder.
       - name: See what is there
         run: |
           set -euo pipefail
