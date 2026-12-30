@@ -1,0 +1,24 @@
+name: Website
+
+# Vercel publishes site/ to rehedge.in from main. This only runs its tests.
+on:
+  pull_request:
+    paths: [site/**, .github/workflows/site.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node --test
+        working-directory: site
