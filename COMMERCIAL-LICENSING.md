@@ -38,7 +38,7 @@ rights beyond the repository license.
 For commercial licensing, partnerships, or any use case you are
 not sure about, contact:
 
-`puneetchandna21@gmail.com`
+`contact@puneetchandna.com`
 
 Commercial rights are granted only by a separate written license
 from the copyright holders, Puneet Chandna and Gunjana Sahoo.
