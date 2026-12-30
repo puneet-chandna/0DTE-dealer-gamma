@@ -11,7 +11,7 @@ body:
     attributes:
       label: Version
       description: Press ? in the app, or run `rehedge --version`.
-      placeholder: 0.9.1
+      placeholder: 0.9.2
     validations: { required: true }
   - type: dropdown
     attributes:
