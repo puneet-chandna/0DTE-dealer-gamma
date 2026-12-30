@@ -4,11 +4,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChartErrorBoundary, EquityCurveChart } from '@/components/charts';
 import { DataContext } from '@/components/ui/DataContext';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Figure } from '@/components/ui/Figure';
 import { useVectorbtBacktest } from '@/hooks/useAnalyticsData';
 import { levelsInside, neverReached } from '@/lib/backtestLevels';
+import { signed } from '@/lib/priceStats';
 import { formatGEX, formatMarketTimestamp, getCurrentTradingDateString, isFutureMarketDate } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
 import type { VectorBTBacktestResult } from '@/types';
+import './backtest.css';
 
 interface BacktestParams {
   start_date: string;
@@ -36,45 +39,82 @@ const NUMBERS = [
 /** 0.07 × 100 is 7.000000000000001 in floating point. Nobody should have to see that. */
 const clean = (value: number) => Number(value.toPrecision(12));
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`.replace('-', '−');
+const gain = (value: number) => `${signed(value * 100, 2)}%`;
 const ratio = (value: number | null) => (value === null ? '—' : value.toFixed(2).replace('-', '−'));
 
-function Stat({ label, value, money }: { label: string; value: string; money?: number }) {
-  return <div><dt>{label}</dt><dd style={money ? { color: money > 0 ? 'var(--gain)' : 'var(--loss)' } : undefined}>{value}</dd></div>;
+/** Money made or lost is green or red. Any other signed number keeps the colours it has everywhere else. */
+function Stat({ label, value, money = false, title }: { label: string; value: string; money?: boolean; title?: string }) {
+  return <><dt title={title}>{label}</dt><dd className={money ? 'money' : undefined}><Figure>{value}</Figure></dd></>;
 }
 
-function Stats({ result }: { result: VectorBTBacktestResult }) {
-  const closed = result.closed_trades ?? result.total_trades ?? 0;
-  const trade = (value: string) => (closed > 0 ? value : '—');
-  return <section className="pane" aria-label="Run statistics">
-    <dl className="stats">
-      <Stat label="Return" value={percent(result.total_return)} money={result.total_return} />
-      <Stat label="Deepest fall" value={percent(-Math.abs(result.max_drawdown))} money={-Math.abs(result.max_drawdown)} />
-      <Stat label="Trades closed, open" value={`${closed}, ${result.open_trades ?? 0}`} />
-      <Stat label="Win rate" value={trade(percent(result.win_rate))} />
-      <Stat label="Won, lost" value={trade(`${result.winning_trades}, ${result.losing_trades}`)} />
-      <Stat label="Best trade" value={trade(percent(result.best_trade))} money={closed > 0 ? result.best_trade : 0} />
-      <Stat label="Worst trade" value={trade(percent(result.worst_trade))} money={closed > 0 ? result.worst_trade : 0} />
-      <Stat label="Average hold" value={trade(`${result.avg_trade_duration_minutes.toFixed(0)}m`)} />
-      <Stat label="Profit factor" value={trade(ratio(result.profit_factor))} />
-      <Stat label="Sharpe" value={ratio(result.sharpe_ratio)} />
-      <Stat label="Sortino" value={ratio(result.sortino_ratio)} />
-      <Stat label="Calmar" value={ratio(result.calmar_ratio)} />
-    </dl>
-    <p className="prose spaced">{closed === 0 ? 'No trade closed, so there are no trade statistics. ' : ''}Sharpe, Sortino and Calmar are scaled to a year, which makes them extreme on short runs.</p>
+/** Results in the order people ask for them: how much, at what risk, from how many trades. */
+function Stats({ result, startingCash }: { result?: VectorBTBacktestResult; startingCash: number }) {
+  const closed = result?.closed_trades ?? result?.total_trades ?? 0;
+  const of = (read: (done: VectorBTBacktestResult) => string) => (result ? read(result) : '—');
+  const trade = (read: (done: VectorBTBacktestResult) => string) => (closed > 0 ? of(read) : '—');
+  const last = result?.equity_curve.at(-1);
+  const made = last === undefined ? null : last - startingCash;
+  return <section className="pane results" aria-label="Run statistics" aria-busy={!result}>
+    <div className="outcome money">
+      <h2>Return</h2>
+      <p className="total"><Figure>{of((done) => gain(done.total_return))}</Figure></p>
+      <p className="muted">{made === null ? 'Waiting for the run' : Math.abs(made) < 0.005 ? 'The account ended where it started' : <>{made > 0 ? 'Made' : 'Lost'} ${Math.abs(made).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</>}</p>
+      <dl className="readings">
+        <Stat label="Deepest fall" value={of((done) => gain(-Math.abs(done.max_drawdown)))} money title="The furthest the account dropped below its own highest value" />
+      </dl>
+    </div>
+    <div>
+      <h3>Return for the risk taken</h3>
+      <dl className="readings">
+        <Stat label="Sharpe" value={of((done) => ratio(done.sharpe_ratio))} title="Return against how much the account moved" />
+        <Stat label="Sortino" value={of((done) => ratio(done.sortino_ratio))} title="Return against how much the account moved down" />
+        <Stat label="Calmar" value={of((done) => ratio(done.calmar_ratio))} title="Return against the deepest fall" />
+      </dl>
+      <p className="prose small">Scaled to a year, which makes them extreme on short runs.</p>
+    </div>
+    <div>
+      <h3>Trades</h3>
+      {closed > 0 && result
+        ? <div className="won-lost" role="img" aria-label={`${result.winning_trades} won, ${result.losing_trades} lost`}><i style={{ flexGrow: result.winning_trades }} /><i style={{ flexGrow: result.losing_trades }} /></div>
+        : <div className="won-lost" aria-hidden="true" />}
+      <dl className="readings">
+        <Stat label="Trades closed, open" value={of((done) => `${closed}, ${done.open_trades ?? 0}`)} />
+        <Stat label="Won, lost" value={trade((done) => `${done.winning_trades}, ${done.losing_trades}`)} />
+        <Stat label="Win rate" value={trade((done) => percent(done.win_rate))} />
+        <Stat label="Best trade" value={trade((done) => gain(done.best_trade))} money />
+        <Stat label="Worst trade" value={trade((done) => gain(done.worst_trade))} money />
+        <Stat label="Average hold" value={trade((done) => `${done.avg_trade_duration_minutes.toFixed(0)}m`)} />
+        <Stat label="Profit factor" value={trade((done) => ratio(done.profit_factor))} title="Money won for each dollar lost" />
+      </dl>
+      {result && closed === 0 && <p className="prose small">No trade closed, so there are no trade statistics.</p>}
+    </div>
   </section>;
 }
 
-function Assumptions({ run, result }: { run: BacktestParams; result: VectorBTBacktestResult }) {
+function Assumptions({ run, result }: { run: BacktestParams; result?: VectorBTBacktestResult }) {
   return <details className="more"><summary>What was run</summary>
     <dl className="readings">
       <dt>Dates asked for</dt><dd>{run.start_date} to {run.end_date}</dd>
       <dt>Buy below, sell above</dt><dd>{formatGEX(run.entry_threshold)}, {formatGEX(run.exit_threshold)}</dd>
       <dt>Starting cash</dt><dd>${run.initial_cash.toLocaleString('en-US')}</dd>
       <dt>Cash used per trade</dt><dd>{percent(run.position_size)}</dd>
-      <dt>Fee and slippage each way</dt><dd>{percent(result.fees ?? run.fees)}, {percent(result.slippage ?? run.slippage)}</dd>
-      <dt>Delay before a fill</dt><dd>{result.execution_delay_bars ?? run.execution_delay_bars} bars</dd>
+      <dt>Fee and slippage each way</dt><dd>{percent(result?.fees ?? run.fees)}, {percent(result?.slippage ?? run.slippage)}</dd>
+      <dt>Delay before a fill</dt><dd>{result?.execution_delay_bars ?? run.execution_delay_bars} bars</dd>
     </dl>
   </details>;
+}
+
+/** Before the first run: what the current settings would do, and what will be drawn here. */
+function Idle({ params, ready, onRun }: { params: BacktestParams; ready: boolean; onRun: () => void }) {
+  return <div className="idle-chart">
+    <div className="sketch" aria-hidden="true"><i /><i /></div>
+    <div className="empty" role="status">
+      <strong>Nothing has been run yet</strong>
+      <p className="prose">With these settings it buys when net GEX falls below <b>{formatGEX(params.entry_threshold)}</b>, sells when it rises above <b>{formatGEX(params.exit_threshold)}</b>, and starts with <b>${params.initial_cash.toLocaleString('en-US')}</b>.</p>
+      <p className="muted small">The account will be drawn here, green over the starting cash and red under it, with every fall from its high below.</p>
+      <div className="actions"><button type="button" className="btn" disabled={!ready} onClick={onRun}>Run with these settings</button></div>
+    </div>
+  </div>;
 }
 
 export default function BacktestPage() {
@@ -116,6 +156,7 @@ export default function BacktestPage() {
     if (event.currentTarget.checkValidity()) run();
   };
   const result = submitted && !running ? data : undefined;
+  const hasResults = submitted !== null && (running || !error);
   const missed = result && submitted ? neverReached(result, submitted.entry_threshold) : null;
   const suggested = missed && levelsInside(missed.low, missed.high);
   const useSuggested = () => {
@@ -125,13 +166,13 @@ export default function BacktestPage() {
     setSubmitted(next);
   };
 
-  return <>
+  return <div className="backtest-page">
     <div className="page-bar">
       <h1>Backtest</h1>
       <p className="muted">Buys the index when net GEX falls below a level and sells when it rises above another. It does not trade options.</p>
       {result && <div className="end"><DataContext provenance={result.provenance} /></div>}
     </div>
-    <div className="panes backtest">
+    <div className={`panes run${hasResults ? '' : ' without-results'}`}>
       <section className="pane params" aria-label="Settings">
         <form className="form" onSubmit={onSubmit}>
           <div><label htmlFor="backtest-start">From</label><input id="backtest-start" className="field" type="date" required max={params.end_date || today} value={params.start_date} onChange={(event) => set({ start_date: event.target.value })} /></div>
@@ -152,14 +193,14 @@ export default function BacktestPage() {
         </div>
         {missed && submitted && <p className="spaced-below">Nothing was bought. Net GEX stayed {formatGEX(missed.low) === formatGEX(missed.high) ? `at ${formatGEX(missed.low)}` : `between ${formatGEX(missed.low)} and ${formatGEX(missed.high)}`}, so it never fell below {formatGEX(submitted.entry_threshold)}. {suggested && <button type="button" className="textlink" onClick={useSuggested}>Run again with {formatGEX(suggested.entry_threshold)} and {formatGEX(suggested.exit_threshold)}</button>}</p>}
         <div className="chart-fill"><div className="inner">
-          {running ? <EmptyState title="Running the backtest" />
+          {running ? <div className="waiting" role="status"><strong>Running the backtest</strong></div>
             : error && submitted ? <EmptyState title="The backtest could not run" reason={error.message} onRetry={() => void refetch()} offerDemo />
             : result ? <ChartErrorBoundary chartName="The equity curve"><EquityCurveChart equityCurve={result.equity_curve} initialCash={result.initial_cash ?? submitted?.initial_cash ?? 100000} timestamps={result.equity_timestamps} /></ChartErrorBoundary>
-            : <EmptyState title="Nothing has been run yet" reason="Choose the dates and levels, then run the backtest." />}
+            : <Idle params={params} ready={validDates} onRun={run} />}
         </div></div>
-        {result && submitted && <Assumptions run={submitted} result={result} />}
+        {hasResults && <Assumptions run={submitted} result={result} />}
       </section>
-      {result && <Stats result={result} />}
+      {hasResults && <Stats result={result} startingCash={result?.initial_cash ?? submitted.initial_cash} />}
     </div>
-  </>;
+  </div>;
 }

@@ -1,0 +1,100 @@
+/*
+ * Analytics. The page sizes itself from its own width, not the window's, so it
+ * lays out the same way whatever sits beside it.
+ */
+.analytics-page {
+  /* The old Bollinger blue. Only the ribbon uses it. */
+  --band: #4f86e8;
+  container: analytics / inline-size;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.analytics-page .bar-end { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; }
+
+/* Key numbers */
+.analytics-page .key { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+.analytics-page .key > div { min-width: 0; padding: .6rem .5rem .65rem 1.4rem; background: var(--bg); }
+.analytics-page .key dt { color: var(--text-2); font-size: .93rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.analytics-page .key dd { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .9rem; }
+.analytics-page .key .figure { font-size: 1.5rem; line-height: 1.25; font-weight: 500; }
+.analytics-page .key small { grid-column: 1 / -1; color: var(--text-2); font-size: .86rem; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.analytics-page .gauge { position: relative; width: 100%; max-width: 6rem; height: .3rem; background: var(--raise); }
+.analytics-page .gauge > i { position: absolute; inset-block: 0; background: #45453f; }
+.analytics-page .gauge > b { position: absolute; inset: 0; }
+.analytics-page .gauge > b::before { content: ''; position: absolute; top: -.35rem; left: -.15rem; width: .3rem; height: 1rem; border-radius: 1px; background: currentColor; box-shadow: 0 0 0 2px var(--bg); }
+
+.analytics-page .meanings { max-height: calc(100dvh - 3rem); margin: auto; padding: 1.4rem 1.7rem 1.7rem; }
+.analytics-page .meanings h2 { font-size: 1.43rem; }
+.analytics-page .meanings dl { display: grid; gap: .9rem; margin: .9rem 0 1.4rem; }
+.analytics-page .meanings dt { font-weight: 500; }
+.analytics-page .meanings dd { color: var(--text-2); line-height: 1.55; }
+
+/* The price history leads. The two option charts stand beside it. */
+.analytics-page .board { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); grid-template-rows: minmax(17rem, 1fr) minmax(15rem, .9fr); }
+.analytics-page .board .history { grid-row: 1 / -1; }
+.analytics-page .board .pane { padding: .8rem 1.4rem; }
+.analytics-page .board .pane-head { margin-bottom: .1rem; }
+.analytics-page .board .chart-fill { min-height: 9rem; }
+.analytics-page .board .history .chart-fill { min-height: 26rem; }
+.analytics-page .board .note { min-height: 1.45em; margin-bottom: .4rem; color: var(--text-2); }
+.analytics-page .board .note.notice { color: var(--warn); }
+.analytics-page .board .note b { font-weight: 500; color: var(--text); }
+.analytics-page .board .foot { min-height: 1.4rem; margin-top: .5rem; }
+
+.analytics-page .layers { display: flex; flex-wrap: wrap; gap: .1rem; }
+.analytics-page .layers .btn { padding: 0 .6rem; }
+.analytics-page .layers i { width: .75rem; height: .75rem; border-radius: 2px; border: 1.5px solid var(--key); }
+.analytics-page .layers [aria-pressed='true'] { background: transparent; }
+.analytics-page .layers [aria-pressed='true'] i { background: var(--key); }
+
+/* A chart with one line of figures over it. The line reads whatever the crosshair is on. */
+.analytics-page .reading-chart { height: 100%; display: flex; flex-direction: column; }
+.analytics-page .readout { display: flex; gap: 0 1.3rem; height: 1.7rem; margin-bottom: .3rem; white-space: nowrap; overflow: hidden; color: var(--text-2); font-size: .93rem; }
+.analytics-page .readout .when { min-width: 11.5rem; color: var(--text); }
+.analytics-page .readout b { font-weight: 500; color: var(--text); }
+.analytics-page .readout b.plus { color: var(--plus); }
+.analytics-page .readout b.minus { color: var(--minus); }
+.analytics-page .readout i { display: inline-block; width: .8rem; height: 2px; margin-right: .4rem; vertical-align: .28em; }
+
+.analytics-page .plot { height: 100%; cursor: crosshair; touch-action: pan-y; }
+.analytics-page .reading-chart .plot { height: auto; }
+.analytics-page .plot .tag { fill: #141414; font-weight: 500; }
+.analytics-page .plot .quiet { fill: var(--text-3); }
+
+/* Holds the chart's place with its grid while the numbers are on their way. */
+.analytics-page .loading { height: 100%; display: grid; place-content: center; color: var(--text-2); background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 20%); }
+.analytics-page .loading span { padding: .3rem .8rem; background: var(--bg); }
+
+/* On an ultrawide the option charts take more of the room, because the price history stops gaining from it. */
+@container analytics (min-width: 2700px) {
+  .analytics-page .board { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+}
+@container analytics (max-width: 1500px) {
+  .analytics-page .key > div:not(:first-child) { padding-left: 1rem; }
+  .analytics-page .roomy, .analytics-page .readout .minor { display: none; }
+  .analytics-page .board .pane-head { column-gap: .9rem; }
+  .analytics-page .readout { column-gap: 1rem; }
+  .analytics-page .board .note { font-size: .93rem; }
+}
+@container analytics (max-width: 1100px) {
+  /* Room for both rows from the start, so nothing moves when the source arrives. */
+  .analytics-page .page-bar { min-height: 7.1rem; }
+  .analytics-page .key { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .analytics-page .key > div:nth-child(4n + 1) { padding-left: 1.4rem; }
+  .analytics-page .board { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(36rem, 1.8fr) minmax(18rem, 1fr); }
+  .analytics-page .board .history { grid-row: auto; grid-column: 1 / -1; }
+}
+@container analytics (max-width: 640px) {
+  .analytics-page .key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analytics-page .board { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto; }
+  .analytics-page .board .chart-fill { min-height: 16rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .analytics-page .gauge > b { transition: transform 260ms ease-out; }
+  /* Quick answers never show the loading state at all. */
+  .analytics-page .loading { animation: chart-waits 180ms 160ms ease-out backwards; }
+  .analytics-page .plot > svg { animation: chart-waits 180ms ease-out; }
+}
+@keyframes chart-waits { from { opacity: 0; } }

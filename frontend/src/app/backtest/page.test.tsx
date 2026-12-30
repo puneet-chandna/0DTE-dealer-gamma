@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import BacktestPage from './page';
 import type { useVectorbtBacktest } from '@/hooks/useAnalyticsData';
@@ -83,7 +83,7 @@ describe('BacktestPage reviewer demo validation', () => {
     expect(screen.getByText(/120 captured observations/)).toBeInTheDocument();
     expect(screen.getByText(/source quote freshness is unknown/i)).toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(2);
-    expect(screen.getByText('Trades closed, open').parentElement).toHaveTextContent('7, 1');
+    expect(screen.getByText('Trades closed, open').nextSibling).toHaveTextContent('7, 1');
   });
 
   it('marks edited controls as a draft while keeping results tied to the submitted run', () => {
@@ -101,7 +101,7 @@ describe('BacktestPage reviewer demo validation', () => {
     fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
     expect(screen.getByText(/no trade closed, so there are no trade statistics/i)).toBeInTheDocument();
     for (const label of ['Win rate', 'Best trade', 'Worst trade', 'Average hold']) {
-      expect(screen.getByText(label).parentElement).toHaveTextContent('—');
+      expect(screen.getByText(label).nextSibling).toHaveTextContent('—');
     }
   });
 
@@ -110,9 +110,43 @@ describe('BacktestPage reviewer demo validation', () => {
       mockUseVectorbtBacktest.mockReturnValue({ data: { ...sampleResult, max_drawdown }, isLoading: false, isFetching: false, error: null });
       const { unmount } = render(<BacktestPage />);
       fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
-      expect(screen.getByText('−5.00%')).toHaveStyle({ color: 'var(--loss)' });
+      expect(screen.getByText('−5.00%')).toHaveClass('minus');
+      expect(screen.getByText('−5.00%').parentElement).toHaveClass('money');
       unmount();
     }
+  });
+
+  it('says what the settings would do before the first run, and runs them from there', () => {
+    render(<BacktestPage />);
+    fireEvent.change(screen.getByLabelText('Buy below ($B)'), { target: { value: '-2' } });
+    expect(screen.getByText(/nothing has been run yet/i).parentElement).toHaveTextContent('buys when net GEX falls below −$2.00B, sells when it rises above $0, and starts with $100,000');
+    fireEvent.click(screen.getByRole('button', { name: 'Run with these settings' }));
+    expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ entry_threshold: -2e9 }), true);
+  });
+
+  it('keeps the results in place while a run is on its way, without old numbers', () => {
+    mockUseVectorbtBacktest.mockImplementation((params) => ({ data: undefined, isLoading: params !== null, isFetching: params !== null, error: null }));
+    render(<BacktestPage />);
+    fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
+    expect(screen.getByRole('region', { name: 'Run statistics' })).toHaveTextContent('Waiting for the run');
+    expect(screen.getByText('Running the backtest')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Run statistics' })).queryByText(/\d/)).not.toBeInTheDocument();
+  });
+
+  it('shows the return in money and the trades won against lost', () => {
+    render(<BacktestPage />);
+    fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
+    expect(screen.getByText('+10.00%')).toHaveClass('plus');
+    expect(screen.getByText('Made $10,000.00')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '5 won, 3 lost' })).toBeInTheDocument();
+  });
+
+  it('shows no results beside a run that failed', () => {
+    mockUseVectorbtBacktest.mockReturnValue({ data: sampleResult, isLoading: false, isFetching: false, error: new Error('No captures for those dates.') });
+    render(<BacktestPage />);
+    fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent('No captures for those dates.');
+    expect(screen.queryByRole('region', { name: 'Run statistics' })).not.toBeInTheDocument();
   });
 
   it('says why nothing was bought and reruns with levels that net GEX did reach', () => {

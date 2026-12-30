@@ -1,0 +1,70 @@
+/* Backtest: settings, the account, results. Sized from the page's own width. */
+.backtest-page { container: backtest / inline-size; flex: 1 0 auto; display: flex; flex-direction: column; }
+.backtest-page .run { grid-template-columns: 22rem minmax(0, 1fr) 21rem; grid-template-rows: minmax(30rem, 1fr); }
+.backtest-page .run.without-results { grid-template-columns: 22rem minmax(0, 1fr); }
+
+/* Money keeps green and red here, wherever a signed number is written. */
+.backtest-page .money .plus { color: var(--gain); }
+.backtest-page .money .minus { color: var(--loss); }
+
+.backtest-page .results { gap: 1rem; }
+.backtest-page .results > div { display: grid; align-content: start; gap: .4rem; }
+.backtest-page .results > div + div { padding-top: .7rem; border-top: 1px solid var(--line); }
+.backtest-page .results :is(h2, h3) { font-size: 1.07rem; line-height: 2rem; }
+.backtest-page .results .total { font-size: 2.4rem; line-height: 1.15; font-weight: 500; }
+.backtest-page .results .total .figure { transform-origin: 0 55%; }
+.backtest-page .results .outcome { gap: 0; }
+.backtest-page .results .outcome .readings { margin-top: .8rem; }
+.backtest-page .results .readings dd { font-weight: 500; }
+.backtest-page .won-lost { display: flex; gap: 2px; height: .4rem; margin: .2rem 0 .3rem; background: var(--raise); }
+.backtest-page .won-lost:not(:empty) { background: none; }
+.backtest-page .won-lost > i { flex: 0 1 0; background: var(--gain); }
+.backtest-page .won-lost > i + i { background: var(--loss); }
+
+.backtest-page .reading-chart { height: 100%; display: flex; flex-direction: column; }
+.backtest-page .readout { display: flex; gap: 0 1.3rem; height: 1.7rem; margin-bottom: .3rem; color: var(--text-2); font-size: .93rem; white-space: nowrap; overflow: hidden; }
+.backtest-page .readout .when { min-width: 13.5rem; color: var(--text); }
+.backtest-page .readout b { font-weight: 500; color: var(--text); }
+.backtest-page .plot { cursor: crosshair; touch-action: pan-y; }
+
+/* The frame of the chart to come, so that the first run changes the picture and not the page. */
+.backtest-page .idle-chart, .backtest-page .waiting { position: relative; height: 100%; }
+.backtest-page .waiting { display: grid; place-content: center; color: var(--text-2); }
+.backtest-page .waiting, .backtest-page .sketch > i:first-child { background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%); }
+.backtest-page .waiting strong { padding: .3rem .8rem; font-weight: 400; background: var(--bg); }
+.backtest-page .sketch { position: absolute; inset: 0; display: grid; grid-template-rows: 3.6fr 1fr; gap: 2.2rem; }
+.backtest-page .sketch > i { border-bottom: 1px solid var(--line); }
+.backtest-page .sketch > i:last-child { border-top: 1px solid var(--line); }
+.backtest-page .idle-chart .empty { position: relative; }
+.backtest-page .idle-chart .empty > * { max-width: 34rem; }
+.backtest-page .idle-chart .empty::before { content: ''; position: absolute; z-index: 0; inset: calc(50% - 8.5rem) calc(50% - 19rem); background: var(--bg); }
+.backtest-page .idle-chart .empty > * { position: relative; }
+.backtest-page .idle-chart b { font-weight: 500; color: var(--text); }
+
+@container backtest (max-width: 1500px) {
+  /* Room for the source line from the start, so nothing moves when a run arrives. */
+  .backtest-page .page-bar { min-height: 4.9rem; }
+  .backtest-page .readings { gap: .4rem 1rem; }
+  .backtest-page .readout { column-gap: .9rem; }
+  .backtest-page .results { gap: .7rem; }
+  .backtest-page .results > div + div { padding-top: .5rem; }
+  .backtest-page .readout .when { min-width: 11rem; }
+}
+@container backtest (max-width: 1240px) {
+  .backtest-page .run { grid-template-columns: 21.5rem minmax(0, 1fr); grid-template-rows: minmax(26rem, 1fr) auto; }
+  .backtest-page .run.without-results { grid-template-columns: 21.5rem minmax(0, 1fr); }
+  .backtest-page .run .params { grid-row: 1 / -1; }
+  .backtest-page .results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; }
+  .backtest-page .results > div + div { padding-top: 0; border-top: 0; }
+}
+@container backtest (max-width: 1000px) {
+  .backtest-page .run, .backtest-page .run.without-results { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .backtest-page .run .params { grid-row: auto; }
+  .backtest-page .run .chart-fill { min-height: 26rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .backtest-page .waiting { animation: run-waits 180ms 160ms ease-out backwards; }
+  .backtest-page .plot > svg { animation: run-waits 180ms ease-out; }
+}
+@keyframes run-waits { from { opacity: 0; } }
