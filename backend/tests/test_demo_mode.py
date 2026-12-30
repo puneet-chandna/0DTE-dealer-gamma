@@ -1,6 +1,6 @@
 """Backend demo mode tests."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
@@ -169,7 +169,10 @@ def test_current_gex_demo_replay_backfills_advanced_analytics_when_missing(monke
         zero_gamma_level=6020.0,
     )
 
-    monkeypatch.setattr(gex_routes, "_get_replay_snapshot", AsyncMock(return_value=replay_snapshot))
+    history_service = SimpleNamespace(
+        get_historical_snapshots=AsyncMock(return_value=[replay_snapshot]),
+    )
+    monkeypatch.setattr(gex_routes, "get_historical_data_service", lambda: history_service)
 
     response = client.get(
         "/api/gex/current",
@@ -322,6 +325,43 @@ async def test_demo_websocket_replay_backfills_advanced_analytics_when_missing(m
     assert bool(payload["metrics"]["advanced_analytics_synthetic"]) is True
     assert payload["advanced_analytics"]["charm_vanna"] is not None
     assert payload["advanced_analytics"]["hawkes"] is not None
+
+
+def test_demo_plays_saved_captures_in_order_for_every_reader(monkeypatch):
+    """The stream and the requests show one capture at a time, and new captures do not move it."""
+    from app.core import demo_data
+
+    clock = [1_000_000.0]
+    monkeypatch.setattr(demo_data, "unix_time", lambda: clock[0])
+    service = demo_data.DemoDataService()
+    opened = datetime(2026, 4, 1, 10, 0, tzinfo=ET)
+    captures = [
+        _build_snapshot(
+            spot_price=6000.0 + minute,
+            net_gex=1e8,
+            zero_gamma_level=6000.0,
+            timestamp=opened + timedelta(minutes=minute),
+        )
+        for minute in range(4)
+    ]
+
+    def play(seconds, saved):
+        clock[0] += seconds
+        return service.now_playing(saved, symbol="SPX", provider="yfinance")
+
+    first = play(0, captures[:3])
+    assert first.spot_price == 6001.0
+    assert play(1, captures[:3]) == first
+    second, third = play(5, captures), play(5, captures)
+    assert [second.spot_price, third.spot_price] == [6002.0, 6003.0]
+    # In order, the activity model sees volume grow, so the demo has activity to show.
+    assert third.advanced_analytics.hawkes.baseline_ready
+    assert third.advanced_analytics.hawkes.call_intensity > 0
+    assert third.advanced_analytics.hawkes.put_intensity > 0
+    assert play(5, captures).spot_price == 6002.0
+    # What a reader does with its copy stays with that reader.
+    play(0, captures).metrics["changed"] = 1.0
+    assert "changed" not in play(0, captures).metrics
 
 
 def test_websocket_rejects_unsupported_symbol():

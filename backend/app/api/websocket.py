@@ -322,10 +322,8 @@ async def _get_gex_update(
             prefer_replay=True,
         )
         if replay_snapshots:
-            bucket_index = int(datetime.now(ET).timestamp()) // WS_UPDATE_INTERVAL
-            snapshot = replay_snapshots[bucket_index % len(replay_snapshots)].model_copy(deep=True)
-            snapshot = get_demo_data_service().ensure_snapshot_advanced_analytics(
-                snapshot=snapshot,
+            snapshot = get_demo_data_service().now_playing(
+                replay_snapshots,
                 symbol=symbol,
                 provider=active_provider,
             )

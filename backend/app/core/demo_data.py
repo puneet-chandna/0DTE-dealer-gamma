@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
+from time import time as unix_time
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -27,6 +28,8 @@ ET = ZoneInfo("America/New_York")
 SESSION_START = time(9, 30)
 SESSION_MINUTES = 390
 WEBSOCKET_BUCKET_SECONDS = 5
+# Strikes that trade together in the demo, so a burst of volume hits some strikes and not others.
+VOLUME_GROUPS = 4
 
 DEFAULT_SYMBOL_PRICES = {
     "SPX": 5900.0,
@@ -78,6 +81,36 @@ class DemoDataService:
     def __init__(self) -> None:
         self._gex_calculator = GEXCalculator()
         self._charm_vanna = CharmVannaCalculator()
+        self._playing: dict[tuple[str, str], tuple[int, GEXSnapshot, GEXSnapshot]] = {}
+
+    def now_playing(
+        self,
+        captures: list[GEXSnapshot],
+        *,
+        symbol: str,
+        provider: str,
+    ) -> GEXSnapshot:
+        """Return the saved capture the demo is at, which is the same one for every page that asks.
+
+        The demo starts halfway through the day, so the charts have something to show. It moves to
+        the next capture every few seconds, in the order they were saved, and goes back to halfway
+        after the last one. The activity model needs that order to build up.
+        """
+        key = (provider, symbol)
+        tick = int(unix_time()) // WEBSOCKET_BUCKET_SECONDS
+        kept = self._playing.get(key)
+        if kept is None or kept[0] != tick or all(capture is not kept[1] for capture in captures):
+            halfway = captures[len(captures) // 2]
+            capture = halfway
+            if kept is not None:
+                shown = kept[1].timestamp.timestamp()
+                later = (c for c in captures if c.timestamp.timestamp() > shown)
+                capture = next(later, halfway)
+            complete = self.ensure_snapshot_advanced_analytics(
+                snapshot=capture.model_copy(deep=True), symbol=symbol, provider=provider
+            )
+            kept = self._playing[key] = (tick, capture, complete)
+        return kept[2].model_copy(deep=True)
 
     def get_current_snapshot(
         self,
@@ -493,21 +526,26 @@ class DemoDataService:
         center = round(spot / strike_step) * strike_step
         offsets = np.arange(-8, 9, dtype=float)
         expiration = session_close(session.trading_date).astimezone(UTC)
+        traded = self._traded_volume(session.symbol, session.trading_date)
+        opened = datetime.combine(session.trading_date, SESSION_START, tzinfo=ET)
+        step = int((timestamp - opened).total_seconds() // WEBSOCKET_BUCKET_SECONDS)
+        call_traded, put_traded = traded[:, :, min(max(step, 0), traded.shape[2] - 1)]
 
         records: list[dict[str, float | str]] = []
         for offset in offsets:
             strike = float(round(center + offset * strike_step, 4))
             moneyness = abs((strike - spot) / max(spot, 1.0))
             base_oi = max(60.0, 420.0 - abs(offset) * 22.0)
-            base_volume = max(10.0, 40.0 + row_index * 1.35 - abs(offset) * 2.5)
+            group = round(strike / strike_step) % VOLUME_GROUPS
+            base_volume = max(10.0, 40.0 - abs(offset) * 2.5)
             iv = max(0.08, 0.14 + moneyness * 3.8 + 0.01 * np.sin((row_index + offset) / 5.0))
             mid = max(0.1, spot * (0.004 + moneyness * 0.7))
             spread = max(0.05, mid * 0.08)
 
             call_oi = base_oi * (1.12 - min(0.24, max(0.0, offset) * 0.018))
             put_oi = base_oi * (1.12 - min(0.24, max(0.0, -offset) * 0.018))
-            call_volume = base_volume * (1.0 + max(0.0, offset) * 0.05)
-            put_volume = base_volume * (1.0 + max(0.0, -offset) * 0.05)
+            call_volume = base_volume * (1.0 + max(0.0, offset) * 0.05) + call_traded[group]
+            put_volume = base_volume * (1.0 + max(0.0, -offset) * 0.05) + put_traded[group]
 
             records.append(
                 {
@@ -815,6 +853,22 @@ class DemoDataService:
     def _seed_for(symbol: str, trading_date: date) -> int:
         digest = hashlib.sha256(f"{symbol}:{trading_date.isoformat()}".encode()).hexdigest()
         return int(digest[:16], 16) % (2**32)
+
+    @staticmethod
+    @lru_cache(maxsize=16)
+    def _traded_volume(symbol: str, trading_date: date) -> np.ndarray:
+        """Contracts traded since the open, by side (calls, puts), strike group and time step.
+
+        Volume arrives in bursts that lean to calls and then to puts, like a real day. The activity
+        model reads jumps between captures, so volume that grew evenly would always score zero.
+        """
+        steps = SESSION_MINUTES * 60 // WEBSOCKET_BUCKET_SECONDS
+        rng = np.random.default_rng(DemoDataService._seed_for(symbol, trading_date) + 1)
+        shape = (2, VOLUME_GROUPS, steps)
+        bursts = rng.exponential(90.0, shape) * (rng.random(shape) < 0.35)
+        minutes = np.arange(steps) * WEBSOCKET_BUCKET_SECONDS / 60
+        lean = 0.8 * np.sin(minutes / 9 + rng.uniform(0, 2 * np.pi))
+        return np.cumsum(bursts * np.stack([1 + lean, 1 - lean])[:, None, :], axis=2)
 
     @staticmethod
     def _base_price_for(symbol: str) -> float:

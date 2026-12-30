@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
+from time import monotonic
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -43,6 +44,8 @@ RAW_SNAPSHOT_INTERVAL_SECONDS = 60
 RETENTION_DAYS = 90
 WATCHLIST_SYMBOLS = ("SPX", "SPY", "QQQ", "IWM")
 LATEST_RECORD_SCAN_BATCH_SIZE = 250
+REPLAY_KEPT_SECONDS = 300
+REPLAYS_KEPT = 4
 HARD_INVALID_QUALITY_FLAGS = frozenset(
     {
         "raw_snapshot_rebuild_failed",
@@ -89,6 +92,8 @@ class HistoricalDataService:
         session_factory: async_sessionmaker[AsyncSession] | None = None,
     ) -> None:
         self._session_factory = session_factory
+        self._replays: dict[tuple[Any, ...], tuple[float, list[GEXSnapshot]]] = {}
+        self._replay_lock = asyncio.Lock()
 
     def _get_session_factory(self) -> async_sessionmaker[AsyncSession]:
         return self._session_factory or get_session_factory()
@@ -214,6 +219,7 @@ class HistoricalDataService:
 
                 await self._apply_retention(session, reference_date=trading_date)
                 await session.commit()
+                self._forget_replays(provider_name, underlying)
             return True
         except Exception as exc:
             logger.warning(
@@ -333,6 +339,7 @@ class HistoricalDataService:
                     symbol=underlying,
                 )
                 await session.commit()
+                self._replays.clear()
             return rebuilt_count
         except Exception as exc:
             logger.warning(
@@ -358,7 +365,60 @@ class HistoricalDataService:
 
         A day holds thousands of captures with over a hundred strikes each. Callers that only draw
         totals should pass include_strikes=False, which leaves those rows in the database.
+
+        Replays are kept for a few minutes, because the demo asks for the same day again with every
+        request and every push. Copy a snapshot before changing it.
         """
+        if not prefer_replay:
+            return await self._read_historical_snapshots(
+                provider=provider,
+                symbol=symbol,
+                start_date=start_date,
+                end_date=end_date,
+                interval=interval,
+                prefer_replay=False,
+                include_strikes=include_strikes,
+            )
+
+        stream = (provider.strip().lower(), symbol.strip().upper())
+        key = (*stream, start_date, end_date, interval, include_strikes)
+        # Requests that arrive together wait for one read instead of each doing their own.
+        async with self._replay_lock:
+            kept = self._replays.get(key)
+            if kept is not None and monotonic() - kept[0] < REPLAY_KEPT_SECONDS:
+                return list(kept[1])
+            snapshots = await self._read_historical_snapshots(
+                provider=provider,
+                symbol=symbol,
+                start_date=start_date,
+                end_date=end_date,
+                interval=interval,
+                prefer_replay=True,
+                include_strikes=include_strikes,
+            )
+            self._replays.pop(key, None)
+            if snapshots:
+                while len(self._replays) >= REPLAYS_KEPT:
+                    self._replays.pop(next(iter(self._replays)))
+                self._replays[key] = (monotonic(), snapshots)
+            return list(snapshots)
+
+    def _forget_replays(self, provider: str, symbol: str) -> None:
+        """Read this stream's replays again next time, because it has a new capture."""
+        for key in [key for key in self._replays if key[:2] == (provider, symbol)]:
+            del self._replays[key]
+
+    async def _read_historical_snapshots(
+        self,
+        *,
+        provider: str,
+        symbol: str,
+        start_date: date,
+        end_date: date,
+        interval: str,
+        prefer_replay: bool,
+        include_strikes: bool,
+    ) -> list[GEXSnapshot]:
         records = await self._load_snapshot_records(
             provider=provider,
             symbol=symbol,

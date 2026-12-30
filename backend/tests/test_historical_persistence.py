@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -14,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.services.historical_data as historical_data_module
+from app.core.demo_data import DemoDataService
 from app.core.gex_calculator import CALCULATION_VERSION, GEXCalculator
 from app.core.snapshot_quality import evaluate_snapshot_quality
 from app.db.base import Base
@@ -987,6 +989,50 @@ async def test_history_can_leave_out_strikes(history_service, interval, prefer_r
 
 
 @pytest.mark.asyncio
+async def test_replays_are_read_once_until_another_capture_is_saved(history_service):
+    service, _ = history_service
+    captured_at = datetime(2026, 3, 27, 10, 40, tzinfo=ET)
+
+    async def save(minutes: int, spot_price: float, symbol: str = "SPX") -> None:
+        await service.persist_capture(
+            provider="yfinance",
+            symbol=symbol,
+            snapshot=_build_snapshot(captured_at + timedelta(minutes=minutes), spot_price=spot_price),
+            options_df=_build_options_df(),
+            force_raw_capture=True,
+        )
+
+    async def replay():
+        return await service.get_historical_snapshots(
+            provider="yfinance",
+            symbol="SPX",
+            start_date=captured_at.date(),
+            end_date=captured_at.date(),
+            interval="5s",
+            prefer_replay=True,
+        )
+
+    await save(0, 6349.0)
+    with patch.object(service, "_load_snapshot_records", wraps=service._load_snapshot_records) as read:
+        together = await asyncio.gather(replay(), replay(), replay())
+        together[0].clear()  # a caller's own list must not empty the kept one
+        assert [snapshot.spot_price for snapshot in await replay()] == [6349.0]
+        assert read.call_count == 1
+
+        await save(1, 634.1, symbol="SPY")
+        await replay()
+        assert read.call_count == 1
+
+        await save(1, 6341.2)
+        assert [snapshot.spot_price for snapshot in await replay()] == [6349.0, 6341.2]
+        assert read.call_count == 2
+
+        with patch.object(historical_data_module, "REPLAY_KEPT_SECONDS", 0):
+            await replay()
+        assert read.call_count == 3
+
+
+@pytest.mark.asyncio
 async def test_demo_historical_falls_back_to_synthetic_when_no_persisted_snapshots_exist(
     history_service,
 ):
@@ -1255,7 +1301,7 @@ async def test_demo_current_skips_ineligible_latest_replay_and_uses_latest_good_
         market_session.status = "complete"
         await session.commit()
 
-    class _FailingDemoService:
+    class _FailingDemoService(DemoDataService):
         def get_current_snapshot(self, *args, **kwargs):
             raise AssertionError("synthetic demo fallback should not be used")
 
