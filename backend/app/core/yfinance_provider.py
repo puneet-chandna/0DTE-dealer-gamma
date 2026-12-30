@@ -121,6 +121,8 @@ class YFinanceClient(DataProvider):
             if "symbol may be delisted" not in str(error):
                 raise
             # Remembered here so it counts even if the request that asked has given up.
+            if len(self._unknown_symbols) >= 1000:
+                self._unknown_symbols.clear()
             self._unknown_symbols[symbol] = monotonic()
             return None
         if len(closes) == 0:

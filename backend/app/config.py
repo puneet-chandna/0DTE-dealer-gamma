@@ -1,8 +1,9 @@
 """0DTE GEX Backend - Application Configuration."""
 
 from functools import lru_cache
+from typing import Self
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -39,11 +40,19 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
 
     # API Rate Limiting
-    api_rate_limit: int = 100  # requests per minute per IP
+    api_rate_limit: int = 300  # requests per minute per IP; 0 turns it off
 
-    # WebSocket Authentication (optional)
+    # WebSocket
+    ws_max_connections: int = 100
     ws_auth_enabled: bool = False
     ws_auth_secret: str | None = None
+
+    @model_validator(mode="after")
+    def require_ws_secret(self) -> Self:
+        """Refuse to start with a login that would let nobody, or everybody, in."""
+        if self.ws_auth_enabled and not self.ws_auth_secret:
+            raise ValueError("WS_AUTH_ENABLED needs WS_AUTH_SECRET")
+        return self
 
     @field_validator("cors_origins", mode="before")
     @classmethod

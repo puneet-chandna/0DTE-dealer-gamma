@@ -1,13 +1,21 @@
 """Validation shared by provider-aware HTTP routes."""
 
+import re
+
 from fastapi import HTTPException, Query
 
 from app.core.base_provider import SymbolNotFoundError
 from app.core.provider_registry import ProviderRegistry
 
+SYMBOL = re.compile(r"[A-Z0-9^][A-Z0-9.^=-]{0,11}", re.IGNORECASE)
 
-async def validate_provider_query(provider: str | None = Query(None)) -> None:
-    """Reject unknown explicit providers before route fallback/error handling."""
+
+async def validate_provider_query(
+    provider: str | None = Query(None), symbol: str = Query("SPX")
+) -> None:
+    """Reject unknown providers and text that can't be a symbol before asking a data source."""
+    if not SYMBOL.fullmatch(symbol.strip()):
+        raise HTTPException(status_code=400, detail="That is not a valid symbol")
     try:
         ProviderRegistry.resolve_provider_name(provider)
     except ValueError as exc:

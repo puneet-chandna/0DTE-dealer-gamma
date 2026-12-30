@@ -9,10 +9,13 @@ import asyncio
 import logging
 import math
 from datetime import datetime
+from hmac import compare_digest
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.api.dependencies import provider_error_message
 from app.api.routes.gex import _snapshot_is_mock
 from app.config import Settings, get_settings
 from app.core.advanced_analytics import enrich_snapshot_with_advanced_analytics
@@ -444,6 +447,26 @@ async def _get_gex_update(
         raise
 
 
+def _refusal(websocket: WebSocket, settings: Settings) -> str | None:
+    """Say why a connection may not have the stream, or None when it may."""
+    # Only browsers send an origin. CORS doesn't cover WebSockets, so any page could connect.
+    origin = websocket.headers.get("origin")
+    if (
+        origin is not None
+        and urlsplit(origin).netloc != websocket.headers.get("host")
+        and not {origin, "*"} & set(settings.cors_origins)
+    ):
+        return "Origin not allowed"
+    if settings.ws_auth_enabled and not compare_digest(
+        websocket.headers.get("authorization", "").encode(),
+        f"Bearer {settings.ws_auth_secret}".encode(),
+    ):
+        return "Wrong or missing secret"
+    if manager.connection_count >= settings.ws_max_connections:
+        return "Too many connections"
+    return None
+
+
 @router.websocket("/gex-stream")
 async def websocket_gex_stream(websocket: WebSocket) -> None:
     """GEX snapshot streaming via WebSocket, including outside market hours.
@@ -477,8 +500,14 @@ async def websocket_gex_stream(websocket: WebSocket) -> None:
         )
         return
 
-    await manager.connect(websocket)
     settings = get_settings()
+    refusal = _refusal(websocket, settings)
+    if refusal:
+        logger.warning(f"Rejected websocket connection: {refusal}")
+        await websocket.close(code=1008, reason=refusal)
+        return
+
+    await manager.connect(websocket)
 
     try:
         # Send initial connection message
@@ -498,58 +527,38 @@ async def websocket_gex_stream(websocket: WebSocket) -> None:
 
         while True:
             try:
-                # Get current GEX data
-                gex_data = await _get_gex_update(
-                    settings,
-                    demo=demo,
-                    symbol=symbol,
-                    provider=provider,
-                )
-
-                # Send update
                 message = {
                     "type": "gex_update",
-                    "data": gex_data,
+                    "data": await _get_gex_update(
+                        settings,
+                        demo=demo,
+                        symbol=symbol,
+                        provider=provider,
+                    ),
                     "timestamp": datetime.now(ET).isoformat(),
                     "market_open": is_market_open(),
                 }
-                await websocket.send_json(message)
-
-                # Wait for next update interval
-                # Also listen for any incoming messages (keepalive/ping)
-                try:
-                    await asyncio.wait_for(
-                        websocket.receive_text(),
-                        timeout=WS_UPDATE_INTERVAL,
-                    )
-                except TimeoutError:
-                    # Normal timeout - no client message received
-                    pass
-
-            except WebSocketDisconnect:
-                raise
             except Exception as e:
                 logger.exception(f"Error in WebSocket loop: {e}")
-                # Send error message to client
-                try:
-                    await websocket.send_json(
-                        {
-                            "type": "error",
-                            "data": {"message": str(e)},
-                            "timestamp": datetime.now(ET).isoformat(),
-                        }
-                    )
-                except Exception:
-                    pass
+                message = {
+                    "type": "error",
+                    "data": {"message": provider_error_message(e)},
+                    "timestamp": datetime.now(ET).isoformat(),
+                }
+            await websocket.send_json(message)
 
-                # Wait before retrying
-                await asyncio.sleep(WS_UPDATE_INTERVAL)
+            # Wait for the next update, or for a message from the client. Listening after an error
+            # too is what notices that the client has gone.
+            try:
+                await asyncio.wait_for(websocket.receive_text(), timeout=WS_UPDATE_INTERVAL)
+            except TimeoutError:
+                pass
 
     except WebSocketDisconnect:
-        await manager.disconnect(websocket)
         logger.info("Client disconnected from GEX stream")
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
+    finally:
         await manager.disconnect(websocket)
 
 

@@ -8,9 +8,20 @@ Complete REST API and WebSocket documentation for the 0DTE GEX Backend.
 
 ## Authentication
 
-Currently, the API does not require authentication. All endpoints are public.
+The HTTP API has no login. All endpoints are public.
 
-> **Note:** WebSocket authentication can be enabled via `WS_AUTH_ENABLED=true` environment variable.
+The WebSocket stream needs a secret when `WS_AUTH_ENABLED=true` and `WS_AUTH_SECRET` are set. Send it as
+`Authorization: Bearer <secret>`. Browsers can't add that header, so the web page then gets its data by
+polling, unless a proxy in front of the server adds the header.
+
+## Limits
+
+- Each client address can make `API_RATE_LIMIT` requests to `/api/` per minute (300 by default, 0 for
+  no limit). After that the answer is 429 with a `Retry-After` header. The installed app has no limit.
+- The stream accepts `WS_MAX_CONNECTIONS` connections (100 by default), and browsers only from the same
+  address or one listed in `CORS_ORIGINS`.
+- Text that can't be a symbol gets a 400. A symbol the data source doesn't know gets a 404, and is not
+  looked up again for five minutes.
 
 ---
 

@@ -41,7 +41,7 @@ If auto-detection fails, set manually in Railway dashboard:
 | -------------- | -------------------------------------------------- |
 | Root Directory | `backend`                                          |
 | Build Command  | `pip install -r requirements.txt`                  |
-| Start Command  | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Start Command  | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --forwarded-allow-ips='*'` |
 
 ### Step 3: Add PostgreSQL Database
 
@@ -184,9 +184,15 @@ DATABASE_URL=postgresql+asyncpg://...
 PORT=...
 
 # Optional
-API_RATE_LIMIT=100
+API_RATE_LIMIT=300
+WS_MAX_CONNECTIONS=100
 WS_AUTH_ENABLED=false
 ```
+
+`API_RATE_LIMIT` counts requests per minute for each client address. Behind a proxy, every request
+comes from the proxy's address unless uvicorn reads the forwarded one, which is what
+`--forwarded-allow-ips` in the start command does. Use `*` only when the server can be reached through
+the proxy alone.
 
 ### Frontend (Vercel)
 

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app.api.rate_limit import RateLimitMiddleware
 from app.api.routes import analytics, data, gex
 from app.api.websocket import router as ws_router
 from app.config import get_settings
@@ -55,6 +56,11 @@ app = FastAPI(
     docs_url="/docs" if settings.is_development else None,
     redoc_url="/redoc" if settings.is_development else None,
 )
+
+# The installed app serves one person on their own computer, so only a shared server has a limit.
+# Added before CORS, so that a refusal still carries the headers a browser needs to read it.
+if settings.api_rate_limit and not settings.web_dir:
+    app.add_middleware(RateLimitMiddleware, per_minute=settings.api_rate_limit)
 
 # CORS Middleware
 app.add_middleware(
