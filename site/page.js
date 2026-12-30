@@ -284,7 +284,7 @@ function drag() {
     pointer = { x: event.clientX, y: event.clientY };
     day.grab(priceAt(event));
   });
-  const release = () => { from = null; pointer = null; day.release(); $('#said').textContent = touched ? ledger.textContent : ''; };
+  const release = () => { from = null; pointer = null; day.release(); hand.removeAttribute('aria-valuetext'); $('#said').textContent = touched ? ledger.textContent : ''; };
   hand.addEventListener('pointerup', release);
   hand.addEventListener('pointercancel', release);
 
