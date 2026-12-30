@@ -4,6 +4,7 @@ name: Installers
 # Runs on GitHub's own runners, which are free for public repositories.
 on:
   push:
+    branches: [main]
     paths: [scripts/install.sh, scripts/install.ps1, scripts/test_installers.py, .github/workflows/installers.yml]
   pull_request:
     paths: [scripts/install.sh, scripts/install.ps1, scripts/test_installers.py, .github/workflows/installers.yml]
