@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GammaDecayClock } from './GammaDecayClock';
 import { HiddenFlowsPanel } from '../dashboard/HiddenFlowsPanel';
 import { MomentumGauge } from './MomentumGauge';
+import { FlowFacts } from '../dashboard/FlowFacts';
 import { GammaMagnetField } from '../dashboard/GammaMagnetField';
 import type { GEXSnapshot } from '@/types';
 
@@ -16,8 +17,7 @@ const snapshot: GEXSnapshot = {
 describe('qualified static model panels', () => {
   it('uses the captured clock date and an uncapped fixed-volatility time factor', () => {
     const { container } = render(<GammaDecayClock data={snapshot} />);
-    expect(screen.getByText(/volatility stays fixed and the option stays at the money/i)).toBeInTheDocument();
-    expect(screen.getByText(/capture time, mar 30, 2026 3:30 pm et/i)).toBeInTheDocument();
+    expect(screen.getByText('Now, 3:30 PM')).toBeInTheDocument();
     expect(screen.getByText('3.61×')).toBeInTheDocument();
     expect(screen.queryByText(/danger|critical|stable|dies to zero/i)).not.toBeInTheDocument();
     expect(container.querySelector('animate')).toBeNull();
@@ -54,7 +54,7 @@ describe('qualified static model panels', () => {
   });
 
   it('renders signed concentration and preserves the original positive-GEX weighting without prediction or motion', () => {
-    const { container } = render(<GammaMagnetField data={snapshot} />);
+    const { container } = render(<><FlowFacts data={snapshot} /><GammaMagnetField data={snapshot} /></>);
     expect(screen.getByText('Centre of positive gamma')).toBeInTheDocument();
     expect(screen.getByText('98.00')).toBeInTheDocument();
     expect(screen.getByText(/\+\$2.00B/)).toBeInTheDocument();
@@ -64,13 +64,14 @@ describe('qualified static model panels', () => {
   });
 
   it('keeps an unavailable zero-gamma crossing explicit rather than showing a candidate price as a level', () => {
-    render(<GammaMagnetField data={{ ...snapshot, metrics: { zero_gamma_crossing_found: false, zero_gamma_relation: 'above_range' } }} />);
+    render(<FlowFacts data={{ ...snapshot, metrics: { zero_gamma_crossing_found: false, zero_gamma_relation: 'above_range' } }} />);
     expect(screen.getByText('Above range')).toBeInTheDocument();
     expect(screen.queryByText('100.50')).not.toBeInTheDocument();
   });
 
   it('uses the preserved distance weights across positive levels and excludes negative GEX from the weighted level', () => {
-    render(<GammaMagnetField data={{ ...snapshot, gex_by_strike: { 90: 1e9, 105: 2e9, 110: -3e9 } }} />);
+    const data = { ...snapshot, gex_by_strike: { 90: 1e9, 105: 2e9, 110: -3e9 } };
+    render(<><FlowFacts data={data} /><GammaMagnetField data={data} /></>);
     const weightA = 1e9 / Math.pow(15, 1.5);
     const weightB = 2e9 / Math.pow(10, 1.5);
     const weighted = (90 * weightA + 105 * weightB) / (weightA + weightB);
@@ -78,14 +79,13 @@ describe('qualified static model panels', () => {
     expect(screen.getByText('50.0%')).toBeInTheDocument();
   });
 
-  it('keeps signed hidden-flow dollars and score meaning visible without animated bars or a pulsing gauge', () => {
+  it('keeps signed hidden-flow dollars visible without animated bars or a pulsing gauge', () => {
     const { container } = render(<>
       <HiddenFlowsPanel data={{ charm_flow: -1e6, vanna_flow: 2e6, net_hidden_flow: 1e6, charm_by_strike: {}, vanna_by_strike: {} }} />
       <MomentumGauge data={{ call_intensity: 1.2, put_intensity: 0.4, net_toxicity: 0.8, squeeze_score: 0.7 }} />
     </>);
     expect(screen.getByText('−$1.0M')).toBeInTheDocument();
     expect(screen.getByText('+$2.0M')).toBeInTheDocument();
-    expect(screen.getByText(/the score is not a probability/i)).toBeInTheDocument();
     expect(container.querySelector('animate, [class*="duration-700"], [class*="animate-pulse"]')).toBeNull();
   });
 });

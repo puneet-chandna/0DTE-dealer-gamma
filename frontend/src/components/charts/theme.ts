@@ -29,3 +29,11 @@ export function barNames(times: number[]): { full: (time: number) => string; sho
   const timed = closest < 20 * 3_600_000;
   return { full: (timed ? dayAndTime : dayAndYear).format, short: (timed ? dayAndTime : day).format };
 }
+
+/** Which labels to write along an axis: every one, or every second, third and so on, and none under something else. */
+export function roomFor(places: number[], gap: number, taken: number[] = []): number[] {
+  let closest = Infinity;
+  for (let index = 1; index < places.length; index += 1) closest = Math.min(closest, places[index] - places[index - 1]);
+  const every = Number.isFinite(closest) ? Math.max(1, Math.ceil(gap / Math.max(closest, 0.1))) : 1;
+  return places.flatMap((place, index) => (index % every === 0 && taken.every((other) => Math.abs(other - place) >= gap) ? [index] : []));
+}

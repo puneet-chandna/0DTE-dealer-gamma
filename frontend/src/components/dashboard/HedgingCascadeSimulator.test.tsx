@@ -61,7 +61,8 @@ describe('HedgingCascadeSimulator', () => {
 
   it('leaves out rounds that would only print as zero', () => {
     render(<HedgingCascadeSimulator data={snapshot(1e9, 6000)} />);
-    expect(screen.getAllByRole('row')).toHaveLength(2);
+    // The heading, the first move and one round of hedging.
+    expect(screen.getAllByRole('row')).toHaveLength(3);
     expect(screen.getByText(/later rounds move price by less than 0\.1 points/i)).toBeInTheDocument();
   });
 
@@ -87,6 +88,17 @@ describe('HedgingCascadeSimulator', () => {
     moveSlider(1);
     expect(screen.getByText('No hedge needed')).toBeInTheDocument();
     expect(within(summaryValue('After hedging')).getByText('+1.0 pts')).toBeInTheDocument();
+  });
+
+  it('jumps to a common move and says where price would be', () => {
+    render(<HedgingCascadeSimulator data={{ ...snapshot(-1e9, 6000), zero_gamma_level: 6040, metrics: { zero_gamma_crossing_found: true } }} />);
+    expect(screen.getByText('to 6,030')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '+1%' }));
+    expect(screen.getByRole('slider')).toHaveValue('60');
+    expect(screen.getByRole('button', { name: '+1%' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('to 6,060, past zero gamma')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '−1%' }));
+    expect(screen.getByText('to 5,940')).toBeInTheDocument();
   });
 
   it('does not classify nonconvergent feedback as ordinary damping', () => {

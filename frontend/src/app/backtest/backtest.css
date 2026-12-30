@@ -21,10 +21,7 @@
 .backtest-page .won-lost > i { flex: 0 1 0; background: var(--gain); }
 .backtest-page .won-lost > i + i { background: var(--loss); }
 
-.backtest-page .reading-chart { height: 100%; display: flex; flex-direction: column; }
-.backtest-page .readout { display: flex; gap: 0 1.3rem; height: 1.7rem; margin-bottom: .3rem; color: var(--text-2); font-size: .93rem; white-space: nowrap; overflow: hidden; }
-.backtest-page .readout .when { min-width: 13.5rem; color: var(--text); }
-.backtest-page .readout b { font-weight: 500; color: var(--text); }
+.backtest-page .readout .when { min-width: 13.5rem; }
 .backtest-page .plot { cursor: crosshair; touch-action: pan-y; }
 
 /* The frame of the chart to come, so that the first run changes the picture and not the page. */

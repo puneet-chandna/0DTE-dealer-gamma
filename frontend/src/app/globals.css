@@ -133,9 +133,6 @@ html {
   .stack { display: flex; flex-direction: column; gap: 1.2rem; }
   .spaced { margin-top: 1.4rem; }
   .spaced-below { margin-bottom: .7rem; }
-  .finding { font-size: 1.14rem; }
-  .twin { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1.4rem 2.8rem; }
-  .twin > .notice { grid-column: 1 / -1; }
   .split { display: flex; justify-content: space-between; gap: 1rem; }
   input[type='range'] { width: 100%; margin-top: .6rem; }
   .track { display: block; height: .3rem; margin-top: .3rem; background: var(--deep); }
@@ -147,11 +144,6 @@ html {
   .legend { display: inline-flex; align-items: center; gap: .45rem; color: var(--text-2); }
   .legend > i { width: .6rem; height: .6rem; border-radius: 50%; }
   .legend > .diamond { border-radius: 0; transform: rotate(45deg) scale(.85); }
-  .strips { height: 100%; display: flex; flex-direction: column; }
-  .strip { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .strip.main { flex: 3; }
-  .strip > h3 { font-size: .93rem; font-weight: 400; }
-  .strip > .inner { flex: 1; min-height: 0; }
   .strip-note { padding: .6rem 1.4rem; border-bottom: 1px solid var(--line); }
   /* Dashboard */
   .headline { display: flex; align-items: center; gap: .8rem 1.4rem; padding: .85rem 1.4rem; border-bottom: 1px solid var(--line); }
@@ -190,11 +182,6 @@ html {
   /* Analytics, dealer flows, backtest */
   .analytics { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(20rem, 1fr) minmax(28rem, 1.5fr); }
   .analytics .wide { grid-column: 1 / -1; }
-  .flows { grid-template-columns: minmax(0, 1fr) minmax(20rem, 28rem); }
-  .flows.all { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .flows .stats { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); }
-  .flows .model > .stack, .flows .model > .twin { max-width: 60rem; }
-  .flows .model { display: flex; flex-direction: column; gap: 1.4rem; }
   .backtest { grid-template-columns: 21rem minmax(0, 1fr); grid-template-rows: minmax(24rem, 1fr) auto; }
   .backtest .params { grid-row: 1 / -1; }
   .backtest .stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -210,6 +197,23 @@ html {
   .table td { padding: .45rem 0; }
   .table th:not(:first-child), .table td:not(:first-child) { text-align: right; }
   .table tbody tr { border-top: 1px solid var(--line); }
+
+  /* A slim row of numbers over the charts */
+  .key { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+  .key > div { min-width: 0; padding: .6rem .5rem .65rem 1.4rem; background: var(--bg); }
+  .key dt { color: var(--text-2); font-size: .93rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .key dd { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .9rem; }
+  .key .figure { font-size: 1.5rem; line-height: 1.25; font-weight: 500; }
+  .key small { grid-column: 1 / -1; color: var(--text-2); font-size: .86rem; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* A chart with one line of figures over it. The line reads whatever the crosshair is on. */
+  .reading-chart { height: 100%; display: flex; flex-direction: column; }
+  .readout { display: flex; gap: 0 1.3rem; height: 1.7rem; margin-bottom: .3rem; white-space: nowrap; overflow: hidden; color: var(--text-2); font-size: .93rem; }
+  .readout .when { min-width: 11.5rem; color: var(--text); }
+  .readout b { font-weight: 500; color: var(--text); }
+  .readout b.plus { color: var(--plus); }
+  .readout b.minus { color: var(--minus); }
+  .readout i { display: inline-block; width: .8rem; height: 2px; margin-right: .4rem; vertical-align: .28em; }
 
   /* Overlays */
   .overlay { width: min(44rem, calc(100vw - 3rem)); max-height: min(46rem, calc(100dvh - 4rem)); margin: 10dvh auto auto; padding: 0; border: 1px solid #3a3a37; border-radius: 8px; background: #1b1b1a; color: var(--text); overflow: auto; }
@@ -247,7 +251,6 @@ html {
   @media (min-width: 2400px) {
     .dash { grid-template-columns: minmax(0, 1fr) minmax(26rem, .3fr) 21rem; }
     .dash[data-readings='closed'] { grid-template-columns: minmax(0, 1fr) minmax(26rem, .3fr); }
-    .flows.all { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .analytics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.7fr); grid-template-rows: minmax(30rem, 1fr); }
     .analytics .wide { grid-column: auto; }
     .backtest { grid-template-columns: 24rem minmax(0, 1fr) 30rem; grid-template-rows: minmax(30rem, 1fr); }
@@ -274,7 +277,7 @@ html {
     .ladder-head { row-gap: .2rem; padding-block: .5rem; }
     .headline .end { margin-left: 0; }
     .headline .clock { text-align: left; }
-    .side, .flows, .analytics, .backtest { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+    .side, .analytics, .backtest { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
     .analytics .pane { min-height: 24rem; }
     .backtest .params { grid-row: auto; }
   }

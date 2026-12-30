@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { SnapshotContext, isProxySnapshot } from '@/components/ui/DataContext';
+import { SnapshotContext, isProxySnapshot, isReplaySnapshot } from '@/components/ui/DataContext';
 import { Figure } from '@/components/ui/Figure';
 import { useMarketStatus } from '@/hooks/useMarketStatus';
 import { readSnapshot } from '@/lib/reading';
+import { sessionClock, timeLeft } from '@/lib/sessionClock';
 import { formatLevel } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
 import type { GEXSnapshot } from '@/types';
@@ -22,7 +23,13 @@ function ExpiryClock() {
   if (!market || now === null) return null;
   const left = market.minutes_to_close - Math.max(0, now - dataUpdatedAt) / 60_000;
   if (!market.is_open || left <= 0) return <div className="clock"><strong>Closed</strong>{market.next_open && `Opens ${market.next_open}`}</div>;
-  return <div className="clock"><strong>{Math.floor(left / 60)}h {Math.floor(left % 60)}m</strong>until today’s options expire</div>;
+  return <div className="clock"><strong>{timeLeft(left)}</strong>until today’s options expire</div>;
+}
+
+/** A replay is about its own time of day, not the time now. */
+function ReplayClock({ snapshot }: { snapshot: GEXSnapshot }) {
+  const session = sessionClock(snapshot);
+  return session && <div className="clock"><strong>{timeLeft(session.remaining)}</strong>left when this was captured</div>;
 }
 
 export function Headline({ snapshot, isStale = false, error }: { snapshot: GEXSnapshot | null; isStale?: boolean; error?: string | null }) {
@@ -36,7 +43,7 @@ export function Headline({ snapshot, isStale = false, error }: { snapshot: GEXSn
       <SnapshotContext snapshot={snapshot} isStale={isStale} />
       {snapshot && error && <p role="alert" className="notice small">The last refresh failed, so this is the capture before it. {error}</p>}
     </div>
-    <div className="end"><ExpiryClock />
+    <div className="end">{snapshot && isReplaySnapshot(snapshot) ? <ReplayClock snapshot={snapshot} /> : <ExpiryClock />}
     <button type="button" className="btn quiet" aria-pressed={isSidebarOpen} onClick={toggleSidebar}>Readings</button></div>
   </div>;
 }

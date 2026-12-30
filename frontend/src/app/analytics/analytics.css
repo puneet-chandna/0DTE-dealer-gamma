@@ -12,13 +12,6 @@
 }
 .analytics-page .bar-end { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; }
 
-/* Key numbers */
-.analytics-page .key { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
-.analytics-page .key > div { min-width: 0; padding: .6rem .5rem .65rem 1.4rem; background: var(--bg); }
-.analytics-page .key dt { color: var(--text-2); font-size: .93rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.analytics-page .key dd { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .9rem; }
-.analytics-page .key .figure { font-size: 1.5rem; line-height: 1.25; font-weight: 500; }
-.analytics-page .key small { grid-column: 1 / -1; color: var(--text-2); font-size: .86rem; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .analytics-page .gauge { position: relative; width: 100%; max-width: 6rem; height: .3rem; background: var(--raise); }
 .analytics-page .gauge > i { position: absolute; inset-block: 0; background: #45453f; }
 .analytics-page .gauge > b { position: absolute; inset: 0; }
@@ -47,15 +40,6 @@
 .analytics-page .layers i { width: .75rem; height: .75rem; border-radius: 2px; border: 1.5px solid var(--key); }
 .analytics-page .layers [aria-pressed='true'] { background: transparent; }
 .analytics-page .layers [aria-pressed='true'] i { background: var(--key); }
-
-/* A chart with one line of figures over it. The line reads whatever the crosshair is on. */
-.analytics-page .reading-chart { height: 100%; display: flex; flex-direction: column; }
-.analytics-page .readout { display: flex; gap: 0 1.3rem; height: 1.7rem; margin-bottom: .3rem; white-space: nowrap; overflow: hidden; color: var(--text-2); font-size: .93rem; }
-.analytics-page .readout .when { min-width: 11.5rem; color: var(--text); }
-.analytics-page .readout b { font-weight: 500; color: var(--text); }
-.analytics-page .readout b.plus { color: var(--plus); }
-.analytics-page .readout b.minus { color: var(--minus); }
-.analytics-page .readout i { display: inline-block; width: .8rem; height: 2px; margin-right: .4rem; vertical-align: .28em; }
 
 .analytics-page .plot { height: 100%; cursor: crosshair; touch-action: pan-y; }
 .analytics-page .reading-chart .plot { height: auto; }

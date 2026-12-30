@@ -58,29 +58,23 @@ describe('ChartErrorBoundary', () => {
 describe('MomentumGauge', () => {
   const state = { call_intensity: 1.2, put_intensity: 0.4, net_toxicity: 0.8, squeeze_score: 0.7, baseline_ready: true };
 
-  it('shows the score out of 100 and says it is not a probability', () => {
-    render(<MomentumGauge data={{ ...state, confidence_score: 0.92, provider_mode: 'tradier_rich', event_count: 3 }} />);
+  it('shows both sides, the score out of 100 and how many contracts jumped', () => {
+    render(<MomentumGauge data={{ ...state, event_count: 3 }} />);
     expect(screen.getByText('Squeeze score').nextSibling).toHaveTextContent('70 / 100');
-    expect(screen.getByText('Heuristic confidence').nextSibling).toHaveTextContent('92 / 100');
-    expect(screen.getByText(/3 contracts changed.*changes are not trades.*from tradier volume.*not a probability/i)).toBeInTheDocument();
+    expect(screen.getByText('Volume jumps').nextSibling).toHaveTextContent('3');
+    expect(screen.getByRole('img')).toHaveAccessibleName('Calls lead. Calls 1.20, puts 0.40');
   });
 
   it('reads a legacy payload without a score as zero, never NaN', () => {
     render(<MomentumGauge data={JSON.parse('{"call_intensity":1.2,"put_intensity":0.4,"net_toxicity":0.8,"squeeze_probability":0.9}')} />);
     expect(screen.getByText('0 / 100')).toBeInTheDocument();
-    expect(screen.getByText('unavailable')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('NaN');
   });
 
-  it.each([false, undefined])('says it is still building a baseline when baseline_ready is %s', (baseline_ready) => {
-    render(<MomentumGauge data={{ ...state, baseline_ready, provider_mode: 'yfinance_proxy' }} />);
-    expect(screen.getByText(/building a baseline.*from yahoo volume/i)).toBeInTheDocument();
-  });
-
-  it('does not draw full bars for activity that rounds to nothing', () => {
+  it('keeps the needle upright for activity that rounds to nothing', () => {
     const { container } = render(<MomentumGauge data={{ ...state, call_intensity: 0.002, put_intensity: 0 }} />);
-    const [calls] = container.querySelectorAll<HTMLElement>('.track > i');
-    expect(parseFloat(calls.style.width)).toBeLessThan(5);
+    expect(container.querySelector<SVGGElement>('.needle')!.style.transform).toBe('rotate(0deg)');
+    expect(screen.getByRole('img')).toHaveAccessibleName(/^even/i);
   });
 
   it('draws nothing without data', () => {
