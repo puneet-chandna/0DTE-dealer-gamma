@@ -147,7 +147,7 @@ draw() {
         if (kind == "file") ask = ask "; wc -c < \"" path "\" 2>/dev/null | sed \"s/^/size /\""
         if (kind == "apt") ask = ask "; tail -n 5 \"" path "\" | grep \"^[dp][lm]status:\""
         if (frames % 6 == 0) {
-          ask = ask "; date \"+clock %s\""
+          ask = ask "; date \"+clock %s\" 2>/dev/null"
           if (kind == "uv") { ask = ask "; grep -E \"^ *(Download|Resolved|Prepared|Installed)\" \"" path "\""; all = here = files = arrived = step = 0 }
         }
         while ((ask | getline line) > 0) {
@@ -156,9 +156,12 @@ draw() {
           else if (split(line, field, "\t") == 6) {
             if (line == current) continue
             current = line; says = field[1]; from = field[2]; to = field[3]; kind = field[4]; path = field[5]; whole = field[6] + 0
-            measured = size = spent = step = told = 0; began = clock; detail = left = ""
+            measured = size = spent = step = told = 0; first = -1; began = clock; detail = left = ""
           }
-          else if (line ~ /^size /) size = substr(line, 6) + 0
+          else if (line ~ /^size /) {
+            size = substr(line, 6) + 0
+            if (first < 0) first = size # What an earlier try had already brought.
+          }
           else if (line ~ /^clock /) clock = substr(line, 7) + 0
           else if (kind == "apt" && split(line, field, ":") > 3) {
             # Any system libraries the app needs arrive first, then everything is unpacked.
@@ -176,7 +179,7 @@ draw() {
         if (kind == "file" && whole > 0) {
           measured = size / whole
           passed = clock - began
-          if (clock != told) { told = clock; left = passed >= 3 && size > 0 ? "   " time(int((whole - size) * passed / size) + 1) : "" }
+          if (clock != told) { told = clock; left = passed >= 3 && first >= 0 && size > first ? "   " time(int((whole - size) * passed / (size - first)) + 1) : "" }
           detail = megabytes(size) " of " megabytes(whole) " MB" (size < whole ? left : "")
         } else if (kind == "apt") {
           # apt goes quiet while it unpacks the app, for up to a minute on a slow disk.
@@ -268,7 +271,19 @@ fetch() {
   fi
   if [ "$length" != 0 ]; then now "Downloading" "$2" "$3" file "$work/$1" "$length"; else now "Downloading $1" "$2" "$3" wait 20; fi
   if [ -n "$drawing" ]; then quiet=-sS; else quiet=--progress-bar; fi
-  attempt curl -fL $quiet -o "$work/$1" "$files/$1" || fail "Could not download $files/$1."
+  # A dropped or stalled connection carries on from where it stopped.
+  # 22 means the server refused, 23 that the disk could not be written.
+  tries=1
+  while :; do
+    outcome=0
+    attempt curl -fL $quiet -C - --connect-timeout 20 --speed-limit 1000 --speed-time 20 -o "$work/$1" "$files/$1" || outcome=$?
+    [ "$outcome" != 0 ] || break
+    [ "$outcome" != 22 ] && [ "$outcome" != 23 ] && [ "$tries" -lt 8 ] || fail "Could not download $files/$1."
+    tries=$((tries + 1))
+    if [ "$length" != 0 ]; then now "Reconnecting" "$2" "$3" file "$work/$1" "$length"; else now "Reconnecting" "$2" "$3" wait 20; fi
+    attempt sleep 2
+    if [ "$length" != 0 ]; then now "Downloading" "$2" "$3" file "$work/$1" "$length"; fi
+  done
   now "Checking the download" "$3" "$3" wait 1
   expected=$(awk -v name="$1" '$2 == name { print $1 }' "$work/SHA256SUMS")
   [ -n "$expected" ] || fail "$1 has no published checksum."

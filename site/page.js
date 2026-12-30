@@ -232,7 +232,12 @@ function frame(now) {
   }
 
   const p = progress();
-  const shown = scrollY < layout.end;
+  // The picture scrolls away with its section but the ground doesn't, so the ground goes once it's covered.
+  const cover = ease((p - 3.42) / 0.16);
+  const covered = cover === 1 && picture.naturalWidth > 0; // A picture still loading covers nothing.
+  const shown = scrollY < layout.end && !covered;
+  picture.style.opacity = cover;
+  $('.above .words').style.opacity = ease((p - 2.8) / 0.2);
   document.body.classList.toggle('scrolled', scrollY > 40);
   canvas.style.visibility = shown ? 'visible' : 'hidden';
   $('#marks').hidden = !shown;
@@ -247,8 +252,6 @@ function frame(now) {
   scene.draw(day, { camera: cameraFor(p), rise, flatten: above, density });
   drawMarks(p);
   say();
-  picture.style.opacity = ease((p - 3.42) / 0.16);
-  $('.above .words').style.opacity = ease((p - 2.8) / 0.2);
 
   if (now - reported > 500) {
     reported = now;
