@@ -11,9 +11,9 @@ const plexCondensed = IBM_Plex_Sans_Condensed({ variable: '--font-plex-condensed
 const description = 'See where same-day S&P 500 options are likely to make dealers hedge, by strike and through the session.';
 
 export const metadata: Metadata = {
-  title: '0DTE Research',
+  title: 'Rehedge',
   description,
-  openGraph: { title: '0DTE Research', description, type: 'website' },
+  openGraph: { title: 'Rehedge', description, type: 'website' },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

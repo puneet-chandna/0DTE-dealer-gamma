@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
     environment: str = "development"
+    # Folder with the exported web page. When set, this server also serves the page.
+    web_dir: str | None = None
     debug: bool = True
 
     # CORS

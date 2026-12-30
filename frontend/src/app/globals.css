@@ -57,7 +57,7 @@ html {
 
 @layer components {
   /* Frame */
-  .app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; }
+  .app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; }
   .topbar { display: flex; align-items: stretch; min-height: 3.1rem; padding: 0 1.4rem; background: var(--deep); color: var(--text-2); white-space: nowrap; }
   .brand { display: flex; align-items: center; margin-right: 1.4rem; font-size: 1.07rem; font-weight: 600; color: var(--text); }
   .tabs { display: flex; align-items: stretch; }
@@ -238,7 +238,9 @@ html {
 
   /* Small laptops and half-width windows. */
   @media (max-width: 1240px) {
-    .topbar { padding: 0 1rem; }
+    .topbar { flex-wrap: wrap; padding: 0 1rem; }
+    .tabs { min-height: 3.1rem; }
+    .topbar-tools { min-height: 2.6rem; }
     .brand { margin-right: .6rem; }
     .tab { padding: 0 .6rem; }
     .dash, .dash[data-readings='closed'] { grid-template-columns: minmax(0, 1fr); }
@@ -248,8 +250,6 @@ html {
     .statusbar .optional { display: none; }
   }
   @media (max-width: 1000px) {
-    .topbar { flex-wrap: wrap; padding-bottom: .4rem; }
-    .tabs { min-height: 2.8rem; }
     .topbar-tools { width: 100%; margin-left: 0; }
     .headline, .statusbar { flex-wrap: wrap; }
     .headline .end { margin-left: 0; }

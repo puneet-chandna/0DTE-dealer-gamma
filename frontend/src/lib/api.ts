@@ -1,7 +1,6 @@
 import axios from 'axios';
 import type { OptionsChainResponse, ProviderName, ProvidersResponse, SpotPriceResponse } from '@/types';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+import { API_URL } from './server';
 
 export const NO_SERVER = 'The data server is not answering.';
 

@@ -16,7 +16,7 @@ function useLiveTitle() {
   const { gexData } = useDashboardData();
   const pathname = usePathname();
   useEffect(() => {
-    document.title = gexData ? `${gexData.spot_price.toFixed(2)}  ${formatGEX(gexData.net_gex)}  0DTE Research` : '0DTE Research';
+    document.title = gexData ? `${gexData.spot_price.toFixed(2)}  ${formatGEX(gexData.net_gex)}  Rehedge` : 'Rehedge';
   }, [gexData, pathname]);
 }
 

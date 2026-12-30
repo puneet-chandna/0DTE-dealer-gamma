@@ -120,9 +120,11 @@ class YFinanceClient(DataProvider):
             ticker = await loop.run_in_executor(None, yf.Ticker, ticker_symbol)
 
             # Get current price from fast_info or history
-            info = await loop.run_in_executor(None, lambda: ticker.fast_info)
+            def latest_price():
+                info = ticker.fast_info  # Each value is downloaded when it is read.
+                return info.get("lastPrice") or info.get("regularMarketPrice")
 
-            price = info.get("lastPrice") or info.get("regularMarketPrice")
+            price = await loop.run_in_executor(None, latest_price)
 
             if price is None:
                 # Fallback to history

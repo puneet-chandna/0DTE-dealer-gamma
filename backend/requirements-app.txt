@@ -1,0 +1,37 @@
+# What the app needs to run. The installable package is built from this list.
+
+# Web Framework
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+websockets==14.1
+python-socketio==5.12.1
+
+# Async Database
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0
+aiosqlite==0.20.0
+alembic==1.14.0
+
+# Data Processing
+pandas==2.3.3
+numpy==2.2.6
+scipy==1.15.1
+pandas-datareader==0.10.0
+python-dateutil==2.9.0.post0  # 3.x dropped six, which pandas-datareader 0.10.0 imports without declaring
+pandas-ta==0.4.71b0
+py_vollib==1.0.1
+vectorbt==0.28.4
+plotly==5.24.1  # vectorbt 0.28.4 templates still require scattermapbox
+
+# Validation & Settings
+pydantic==2.10.5
+pydantic-settings==2.7.1
+
+# HTTP Client
+httpx==0.28.1
+
+yfinance==1.1.0
+
+# Utilities
+python-dotenv==1.0.1
+setuptools>=69.0.0  # Required for pandas-datareader on Python 3.13+ (distutils)

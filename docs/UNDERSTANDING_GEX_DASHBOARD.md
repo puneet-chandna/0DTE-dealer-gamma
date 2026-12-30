@@ -4,7 +4,7 @@ This guide explains what the project does, how a trader can read the dashboard, 
 
 ## What This Project Is
 
-The 0DTE Dealer Gamma Exposure monitor is a dashboard for tracking how options dealer positioning may influence intraday SPX price behavior.
+Rehedge is a dashboard for tracking how options dealer positioning may influence intraday SPX price behavior.
 
 In simple terms, it tries to answer questions like:
 
