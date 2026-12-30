@@ -696,7 +696,7 @@ main() {
     [ -n "$again" ] || { say "${margin}Rehedge $version is already installed. To install it again, add --again."; return; }
     old=
   fi
-  curl -fsSL -o "$work/SHA256SUMS" "$files/SHA256SUMS" || fail "Version $version has no installable files at $RELEASES."
+  curl -fsSL -o "$work/SHA256SUMS" "$files/SHA256SUMS" 2>/dev/null || fail "Version $version has no installable files at $RELEASES."
   title="${bold}Rehedge$plain $version"
   case $old in
     '' | '?') [ "$columns" -lt 54 ] || title="$title   ${soft}Dealer gamma for same-day options$plain" ;;

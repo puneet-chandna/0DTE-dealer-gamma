@@ -1,0 +1,139 @@
+name: Installers
+
+# Installs an older release for real, updates it, and fails if either picture was not drawn.
+# Runs on GitHub's own runners, which are free for public repositories.
+on:
+  push:
+    paths: [scripts/install.sh, scripts/install.ps1, scripts/test_installers.py, .github/workflows/installers.yml]
+  pull_request:
+    paths: [scripts/install.sh, scripts/install.ps1, scripts/test_installers.py, .github/workflows/installers.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  OLDER: 0.9.1
+  SCRIPTS: http://127.0.0.1:8733 # Served from here, so the commands are the ones people type.
+
+jobs:
+  looks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: python3 scripts/test_installers.py looks
+
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-command, os: ubuntu-latest, options: "" }
+          - { name: linux-deb, os: ubuntu-latest, options: --desktop, look: SIZE=24x80 COLORTERM= }
+          - { name: linux-appimage, os: ubuntu-latest, options: --desktop, container: "fedora:latest" }
+          - { name: mac-command, os: macos-latest, options: "", look: SIZE=24x80 COLORTERM= TERM_PROGRAM=Apple_Terminal TERM_PROGRAM_VERSION=455 }
+          - { name: mac-app, os: macos-latest, options: --desktop, look: SIZE=40x130 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 15
+    defaults:
+      run: { shell: bash }
+    env:
+      INSTALLER: curl -fsSL http://127.0.0.1:8733/install.sh | sh -s -- ${{ matrix.options }}
+      LOOK: ${{ matrix.look }}
+    steps:
+      - if: matrix.container
+        run: dnf install -y -q python3 gawk git
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: python3 -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
+      - name: Install an older version
+        run: REHEDGE_VERSION=$OLDER python3 scripts/test_installers.py record install.cast install $LOOK -- sh -c "$INSTALLER"
+      - name: Update it
+        run: python3 scripts/test_installers.py record update.cast update $LOOK -- sh -c "$INSTALLER"
+      - name: See what is there
+        run: |
+          set -euo pipefail
+          latest=$(basename "$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/puneet-chandna/rehedge/releases/latest)")
+          case ${{ matrix.name }} in
+            *-command) installed=$(~/.local/bin/rehedge --version) ;;
+            linux-deb) installed=$(dpkg-query -W -f '${Version}' rehedge); command -v rehedge ;;
+            linux-appimage)
+              cat ~/.local/share/applications/rehedge.desktop
+              [ -s ~/.local/share/icons/rehedge.png ]
+              ~/.local/bin/rehedge.AppImage --appimage-extract rehedge.desktop
+              installed=$(sed -n 's/^X-AppImage-Version=//p' squashfs-root/rehedge.desktop) ;;
+            mac-app)
+              codesign --verify --deep --strict /Applications/Rehedge.app
+              installed=$(defaults read /Applications/Rehedge.app/Contents/Info.plist CFBundleShortVersionString) ;;
+          esac
+          echo "$installed, and the latest is $latest"
+          [ "v$installed" = "$latest" ]
+          # Without a terminal, and with nothing new to install.
+          sh -c "$INSTALLER" | tee again.txt
+          grep "already installed" again.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.name }}", path: "*.cast", retention-days: 14 }
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    name: windows-${{ matrix.shell }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run: { shell: bash }
+    env:
+      INSTALLER: irm http://127.0.0.1:8733/install.ps1 | iex
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: pip install --quiet pywinpty
+      - run: python -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
+      - name: Install an older version
+        run: REHEDGE_VERSION=$OLDER python scripts/test_installers.py record install.cast install SIZE=30x120 -- ${{ matrix.shell }} -NoLogo -NoProfile -Command "$INSTALLER"
+      - name: Update it from Command Prompt
+        run: python scripts/test_installers.py record update.cast update SIZE=30x120 -- cmd.exe /c "${{ matrix.shell }} -c \"$INSTALLER\""
+      - name: See what is there
+        run: |
+          set -euo pipefail
+          latest=$(basename "$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/puneet-chandna/rehedge/releases/latest)")
+          installed=$(~/.local/bin/rehedge.exe --version | tr -d '\r')
+          echo "$installed, and the latest is $latest"
+          [ "v$installed" = "$latest" ]
+          ${{ matrix.shell }} -NoProfile -Command "$INSTALLER" | tee again.txt
+          grep "already installed" again.txt
+      - name: Say what went wrong and leave the window open
+        run: |
+          code=0; REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -Command "$INSTALLER" | tee error.txt || true
+          grep "Error: Version 9.9.9 has no installable files" error.txt
+          REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -Command "$INSTALLER" > /dev/null && exit 1
+          printf "'still ' + 'here'\nexit\n" | REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -NoExit -Command "$INSTALLER" | tee error.txt
+          grep "^still here" error.txt
+      - name: Plain lines where PowerShell is locked down
+        run: |
+          REHEDGE_AGAIN=1 ${{ matrix.shell }} -NoProfile -Command "\$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; $INSTALLER" 2>&1 | tee plain.txt
+          grep "> Downloading rehedge-" plain.txt
+          grep "is installed" plain.txt
+          ! grep -q $'\e' plain.txt
+      - name: Hand over from Git Bash
+        run: |
+          curl -fsSL http://127.0.0.1:8733/install.sh | REHEDGE_SCRIPT=http://127.0.0.1:8733/install.ps1 sh | tee bash.txt
+          grep "already installed" bash.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "windows-${{ matrix.shell }}", path: "*.cast", retention-days: 14 }
