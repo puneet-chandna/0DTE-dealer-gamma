@@ -87,6 +87,7 @@
 }
 @container analytics (max-width: 640px) {
   .analytics-page .key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analytics-page .key > div:nth-child(odd) { padding-left: 1.4rem; }
   .analytics-page .board { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto; }
   .analytics-page .board .chart-fill { min-height: 16rem; }
 }

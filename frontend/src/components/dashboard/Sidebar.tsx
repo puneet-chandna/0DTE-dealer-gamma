@@ -36,7 +36,8 @@ function Activity({ data }: { data: GEXSnapshot | null }) {
         </div>)}
       </dl>
       <dl className="readings"><dt>Squeeze score</dt><dd><Figure>{`${Number.isFinite(hawkes.squeeze_score) ? Math.round(hawkes.squeeze_score * 100) : 0} / 100`}</Figure></dd></dl>
-      {!hawkes.baseline_ready && <p className="muted small">Still learning what is normal. It needs a few captures.</p>}
+      {!hawkes.baseline_ready ? <p className="muted small">Still learning what is normal. It needs a few captures.</p>
+        : Math.max(hawkes.call_intensity, hawkes.put_intensity) < 0.005 && <p className="muted small">Quiet just now. It rises when volume jumps between captures.</p>}
     </>}
     {still && <>
       <h2>If price stands still</h2>

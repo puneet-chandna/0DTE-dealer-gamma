@@ -85,6 +85,20 @@ describe('Sidebar layout variants', () => {
     expect(screen.queryByRole('heading', { name: 'Hawkes activity' })).not.toBeInTheDocument();
   });
 
+  it('says the Hawkes score is quiet rather than showing bare zeros', () => {
+    const at = (call_intensity: number, baseline_ready = true) => ({ ...sampleGex, advanced_analytics: {
+      smoothed_net_gex: null, charm_vanna: null,
+      hawkes: { call_intensity, put_intensity: 0, net_toxicity: 0, squeeze_score: 0, baseline_ready },
+    } as unknown as GEXSnapshot['advanced_analytics'] });
+    const { rerender } = render(<Sidebar gexData={at(0.004)} />);
+    expect(screen.getByText(/quiet just now/i)).toBeInTheDocument();
+    rerender(<Sidebar gexData={at(0.02)} />);
+    expect(screen.queryByText(/quiet just now/i)).not.toBeInTheDocument();
+    rerender(<Sidebar gexData={at(0, false)} />);
+    expect(screen.queryByText(/quiet just now/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/still learning/i)).toBeInTheDocument();
+  });
+
   it('labels zero gamma as below range when no in-range crossing exists', () => {
     render(<Sidebar gexData={{
       ...sampleGex, zero_gamma_level: 5200, spot_price: 6420, dominant_strike: 6400,
