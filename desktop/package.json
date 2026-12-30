@@ -1,7 +1,7 @@
 {
   "name": "rehedge",
   "productName": "Rehedge",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "private": true,
   "description": "Dealer gamma exposure for same-day options",
   "homepage": "https://github.com/puneet-chandna/rehedge",
