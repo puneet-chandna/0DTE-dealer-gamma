@@ -18,6 +18,7 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -29,7 +30,7 @@ import { getAppDataMode } from '@/lib/appMode';
 import { canReplaceSnapshot, retainLatestSnapshot } from '@/lib/snapshots';
 import { getCurrentMarketDateString } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
-import type { GEXSnapshot, RegimeData, GEXByStrike, ConnectionState } from '@/types';
+import type { GEXSnapshot, GEXUpdate, RegimeData, GEXByStrike, ConnectionState } from '@/types';
 
 // Stale data threshold (milliseconds)
 const STALE_THRESHOLD = 60000; // 60 seconds
@@ -66,6 +67,17 @@ interface TimeSeriesPoint {
 
 const DashboardDataContext = createContext<DashboardData | null>(null);
 
+function snapshotMetrics(update: GEXUpdate): GEXSnapshot['metrics'] {
+  const isReplay = update.is_replay ?? Boolean(update.metrics?.is_replay_data);
+  return {
+    ...update.metrics,
+    is_replay_data: isReplay,
+    is_synthetic_data: !isReplay && Boolean(
+      update.is_mock || update.metrics?.is_synthetic_data || update.metrics?.is_demo_data
+    ),
+  };
+}
+
 /**
  * Unified hook for dashboard data that prefers WebSocket when available
  * and falls back to REST polling when disconnected.
@@ -73,11 +85,26 @@ const DashboardDataContext = createContext<DashboardData | null>(null);
 function useDashboardDataState(): DashboardData {
   const queryClient = useQueryClient();
   const [currentTime, setCurrentTime] = useState(() => Date.now());
-  const { demoModeEnabled, selectedProvider } = useUIStore();
+  const { demoModeEnabled, selectedProvider, autoRefreshEnabled } = useUIStore();
   const mode = getAppDataMode(demoModeEnabled);
 
   // WebSocket stream for real-time updates
   const wsStream = useGEXStream(demoModeEnabled, selectedProvider);
+  const { disconnect: stopStream, reconnect: startStream } = wsStream;
+  const streamStopped = useRef(false);
+
+  // "Updates off" has to hold the screen still, so it stops the pushed stream too.
+  // A new source opens a new socket, which is why mode and provider are listed.
+  useEffect(() => {
+    if (!autoRefreshEnabled) {
+      streamStopped.current = true;
+      stopStream();
+    } else if (streamStopped.current) {
+      streamStopped.current = false;
+      startStream();
+    }
+  }, [autoRefreshEnabled, mode, selectedProvider, startStream, stopStream]);
+
   const hasUsableRealtimeData = Boolean(
     wsStream.isConnected &&
       wsStream.data &&
@@ -132,7 +159,7 @@ function useDashboardDataState(): DashboardData {
         total_put_gex: wsStream.data.total_put_gex!,
         gex_by_strike: wsStream.data.gex_by_strike!,
         dominant_strike: wsStream.data.dominant_strike ?? 0,
-        metrics: wsStream.data.metrics!,
+        metrics: snapshotMetrics(wsStream.data),
         provider: wsStream.data.provider,
       };
 
@@ -173,7 +200,7 @@ function useDashboardDataState(): DashboardData {
         total_put_gex: wsStream.data.total_put_gex!,
         gex_by_strike: wsStream.data.gex_by_strike!,
         dominant_strike: wsStream.data.dominant_strike ?? 0,
-        metrics: wsStream.data.metrics!,
+        metrics: snapshotMetrics(wsStream.data),
         provider: wsStream.data.provider,
         // Prefer WebSocket advanced analytics, fall back to polled
         advanced_analytics: wsStream.data.advanced_analytics ?? null,
@@ -248,10 +275,11 @@ function useDashboardDataState(): DashboardData {
 
   // Determine error state
   const error =
+    polledGEX.error?.message ||
+    polledRegime.error?.message ||
+    polledStrikes.error?.message ||
     wsStream.error ||
-    (polledGEX.error ? String(polledGEX.error) : null) ||
-    (polledRegime.error ? String(polledRegime.error) : null) ||
-    (polledStrikes.error ? String(polledStrikes.error) : null);
+    null;
 
   return {
     gexData,

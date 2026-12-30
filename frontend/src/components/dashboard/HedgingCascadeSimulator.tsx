@@ -1,312 +1,92 @@
-/**
- * HedgingCascadeSimulator — Interactive "What-If" Feedback Loop Visualizer.
- *
- * The user drags a slider to a hypothetical spot price. The simulator shows:
- * 1. Initial move → delta change across all strikes
- * 2. Dealer hedging → market impact
- * 3. Further price movement → more hedging → cascade
- *
- * An illustrative fixed-gamma scenario, not a forecast of dealer orders or price.
- */
-
 'use client';
 
-import { memo, useId, useMemo, useState, useCallback } from 'react';
-import { cn } from '@/lib/utils';
-import { Card, CardHeader, CardContent, CardTitle } from '@/components/ui';
+import { memo, useId, useMemo, useState } from 'react';
 import type { GEXSnapshot } from '@/types';
-
-interface HedgingCascadeSimulatorProps {
-  data?: GEXSnapshot | null;
-  isLoading?: boolean;
-}
-
-interface CascadeStep {
-  step: number;
-  hedgeNotional: number; // signed dollars: buy positive, sell negative
-  marketImpact: number; // price impact of that hedging
-}
 
 // shortcut: fixed, uncalibrated liquidity, replace only with validated impact data.
 const LIQUIDITY_FACTOR = 2e9; // illustrative dollars of hedge notional per SPX point
 const MAX_CASCADE_STEPS = 6;
 
-function formatDollars(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `$${(value / 1e6).toFixed(0)}M`;
-  if (abs >= 1e3) return `$${(value / 1e3).toFixed(0)}K`;
-  return `$${value.toFixed(0)}`;
+interface CascadeStep {
+  hedgeNotional: number; // signed dollars: buy positive, sell negative
+  marketImpact: number; // points moved by that hedging
 }
 
-function HedgingCascadeSimulatorComponent({ data, isLoading }: HedgingCascadeSimulatorProps) {
-  const [hypotheticalMove, setHypotheticalMove] = useState(0); // points from current spot
-  const moveInputId = useId();
+function formatDollars(value: number): string {
+  const size = Math.abs(value);
+  if (size >= 1e9) return `$${(size / 1e9).toFixed(2)}B`;
+  if (size >= 1e6) return `$${(size / 1e6).toFixed(0)}M`;
+  if (size >= 1e3) return `$${(size / 1e3).toFixed(0)}K`;
+  return `$${size.toFixed(0)}`;
+}
 
-  const simulation = useMemo(() => {
-    if (!data?.gex_by_strike || hypotheticalMove === 0) return null;
+const formatPoints = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)} pts`;
 
-    const spot = data.spot_price;
-    const values = Object.values(data.gex_by_strike);
-    if (!Number.isFinite(spot) || spot <= 0 || !Number.isFinite(hypotheticalMove)
-      || spot + hypotheticalMove <= 0 || values.length === 0
-      || values.some((gex) => !Number.isFinite(gex))) return null;
-    const netGex = values.reduce((sum, gex) => sum + gex, 0);
-    if (!Number.isFinite(netGex)) return null;
+function simulate(data: GEXSnapshot | null | undefined, move: number) {
+  if (!data?.gex_by_strike || move === 0) return null;
+  const spot = data.spot_price;
+  const values = Object.values(data.gex_by_strike).map(Number);
+  if (!Number.isFinite(spot) || spot <= 0 || !Number.isFinite(move) || spot + move <= 0
+    || values.length === 0 || values.some((gex) => !Number.isFinite(gex))) return null;
+  const netGex = values.reduce((sum, gex) => sum + gex, 0);
+  if (!Number.isFinite(netGex)) return null;
 
-    const steps: CascadeStep[] = [];
-    let remainingMove = hypotheticalMove;
-    let totalMove = hypotheticalMove;
-
-    for (let step = 0; step < MAX_CASCADE_STEPS; step++) {
-      // GEX = signed OI × gamma × 100 × S² × .01; hedge dollars = −GEX × ΔS / (.01 × S).
-      const hedgeNotional = -(netGex / (0.01 * spot)) * remainingMove;
-      const marketImpact = hedgeNotional / LIQUIDITY_FACTOR;
-      totalMove += marketImpact;
-      if (!Number.isFinite(hedgeNotional) || !Number.isFinite(totalMove)
-        || !Number.isFinite(spot + totalMove) || spot + totalMove <= 0) return null;
-
-      steps.push({ step: step + 1, hedgeNotional, marketImpact });
-      if (marketImpact === 0) break;
-      remainingMove = marketImpact;
-    }
-
-    return {
-      steps,
-      totalMove,
-      amplification: totalMove / hypotheticalMove,
-      unstable: Math.abs(netGex / (0.01 * spot) / LIQUIDITY_FACTOR) >= 1,
-    };
-  }, [data, hypotheticalMove]);
-
-  const cascade = simulation?.steps ?? [];
-  const totalAmplification = simulation?.amplification ?? 1;
-  const isAmplifying = Math.abs(totalAmplification) > 1;
-  const isDampening = Math.abs(totalAmplification) < 1;
-
-  // Slider range: ±2% of spot
-  const sliderRange = data && Number.isFinite(data.spot_price) && data.spot_price > 0
-    ? Math.max(1, Math.round(data.spot_price * 0.02)) : 100;
-
-  const handleSliderChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setHypotheticalMove(Number(e.target.value));
-  }, []);
-
-  if (isLoading || !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Hedging Cascade Simulator</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-zinc-500">
-            {isLoading ? 'Loading GEX data...' : 'Awaiting GEX data'}
-          </p>
-        </CardContent>
-      </Card>
-    );
+  const steps: CascadeStep[] = [];
+  let lastMove = move;
+  let totalMove = move;
+  for (let step = 0; step < MAX_CASCADE_STEPS; step += 1) {
+    // GEX = signed OI × gamma × 100 × S² × .01; hedge dollars = −GEX × ΔS / (.01 × S).
+    const hedgeNotional = -(netGex / (0.01 * spot)) * lastMove;
+    const marketImpact = hedgeNotional / LIQUIDITY_FACTOR;
+    totalMove += marketImpact;
+    if (!Number.isFinite(hedgeNotional) || !Number.isFinite(totalMove) || spot + totalMove <= 0) return null;
+    steps.push({ hedgeNotional, marketImpact });
+    if (marketImpact === 0) break;
+    lastMove = marketImpact;
   }
+  return { steps, totalMove, ratio: totalMove / move, unstable: Math.abs(netGex / (0.01 * spot) / LIQUIDITY_FACTOR) >= 1 };
+}
 
-  const maxBarWidth = cascade.length > 0
-    ? Math.max(...cascade.map((s) => Math.abs(s.marketImpact)), 1)
-    : 1;
+/** Move price by hand and see what the assumed hedging would add or take away. */
+function HedgingCascadeSimulatorComponent({ data }: { data?: GEXSnapshot | null }) {
+  // Opens on an ordinary half percent move, so the answer is there before anyone touches it.
+  const [move, setMove] = useState(() => (data && data.spot_price > 0 && Number.isFinite(data.spot_price) ? Math.round(data.spot_price * 0.005) : 0));
+  const inputId = useId();
+  const result = useMemo(() => simulate(data, move), [data, move]);
+  if (!data) return null;
 
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>
-            Hedging Cascade Simulator
-          </CardTitle>
-          {hypotheticalMove !== 0 && simulation && (
-            <div
-              className={cn(
-                'rounded-md px-2 py-0.5 text-xs font-bold',
-                isAmplifying
-                  ? 'bg-rose-900/50 text-rose-300'
-                  : isDampening
-                    ? 'bg-emerald-900/50 text-emerald-300'
-                    : 'bg-zinc-800 text-zinc-400'
-              )}
-            >
-              {simulation.unstable
-                ? 'Unstable scenario'
-                : isAmplifying
-                ? `${totalAmplification.toFixed(2)}× Amplifying`
-                : isDampening
-                  ? `Dampened`
-                  : `Neutral`}
-            </div>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Slider */}
-        <div>
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <label htmlFor={moveInputId}>Hypothetical SPX move (points)</label>
-            <span
-              className={cn(
-                'font-bold tabular-nums text-sm',
-                hypotheticalMove > 0
-                  ? 'text-emerald-400'
-                  : hypotheticalMove < 0
-                    ? 'text-rose-400'
-                    : 'text-zinc-500'
-              )}
-            >
-              {hypotheticalMove > 0 ? '+' : ''}{hypotheticalMove} pts
-            </span>
-          </div>
-          <input
-            id={moveInputId}
-            type="range"
-            min={-sliderRange}
-            max={sliderRange}
-            step={1}
-            value={hypotheticalMove}
-            aria-valuetext={`${hypotheticalMove > 0 ? '+' : ''}${hypotheticalMove} points`}
-            onChange={handleSliderChange}
-            className="mt-2 w-full accent-violet-500"
-          />
-          <div className="flex justify-between text-[10px] text-zinc-600">
-            <span>-{sliderRange}</span>
-            <span>0</span>
-            <span>+{sliderRange}</span>
-          </div>
-        </div>
+  const reach = Number.isFinite(data.spot_price) && data.spot_price > 0 ? Math.max(1, Math.round(data.spot_price * 0.02)) : 100;
+  const largest = Math.max(...(result?.steps ?? []).map((step) => Math.abs(step.marketImpact)), 1e-9);
+  // Rounds too small to print would only add rows of zeros.
+  const shown = (result?.steps ?? []).filter((step, index) => index === 0 || Math.abs(step.marketImpact) >= 0.05);
+  const verdict = !result ? null
+    : result.unstable ? 'Unstable: each round is bigger than the last'
+    : Math.abs(result.ratio) > 1 ? 'Hedging adds to the move'
+    : Math.abs(result.ratio) < 1 ? 'Hedging takes from the move' : 'Hedging changes nothing';
 
-        {/* Cascade Waterfall */}
-        {simulation ? (
-          <div className="space-y-1.5">
-            <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-              Cascade chain (hedge $ / impact pts)
-            </p>
-
-            {cascade.map((step, i) => {
-              const barWidth = (Math.abs(step.marketImpact) / maxBarWidth) * 100;
-              const isPositive = step.marketImpact > 0;
-
-              return (
-                <div key={i} className="relative">
-                  {/* Step connector */}
-                  {i > 0 && (
-                    <div className="absolute -top-1 left-3 h-2 w-px bg-zinc-700" />
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    {/* Step number */}
-                    <div
-                      className={cn(
-                        'flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold',
-                        i === 0
-                          ? 'bg-violet-500/30 text-violet-300'
-                          : 'bg-zinc-800 text-zinc-500'
-                      )}
-                    >
-                      {step.step}
-                    </div>
-
-                    {/* Bar */}
-                    <div className="flex-1">
-                      <div className="relative h-5 overflow-hidden rounded bg-zinc-800/60">
-                        <div
-                          className={cn(
-                            'h-full rounded transition-all duration-500',
-                            isPositive
-                              ? 'bg-gradient-to-r from-emerald-600/80 to-emerald-500/50'
-                              : 'bg-gradient-to-r from-rose-600/80 to-rose-500/50'
-                          )}
-                          style={{
-                            width: `${Math.max(2, barWidth)}%`,
-                          }}
-                        />
-                        {/* Label inside bar */}
-                        <div className="absolute inset-0 flex items-center justify-between px-2 text-[9px]">
-                          <span className="font-medium text-zinc-300">
-                            {step.hedgeNotional === 0 ? 'No hedge adjustment' : step.hedgeNotional > 0 ? 'Dealers BUY' : 'Dealers SELL'}
-                          </span>
-                          <span className="tabular-nums text-zinc-400">
-                            {formatDollars(Math.abs(step.hedgeNotional))}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Impact value */}
-                    <div
-                      className={cn(
-                        'w-14 text-right text-[10px] font-bold tabular-nums',
-                        isPositive ? 'text-emerald-400' : 'text-rose-400'
-                      )}
-                    >
-                      {isPositive ? '+' : ''}{step.marketImpact.toFixed(1)}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Total impact summary */}
-            <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-400">Initial move</span>
-                <span
-                  className={cn(
-                    'font-bold tabular-nums',
-                    hypotheticalMove > 0 ? 'text-emerald-400' : 'text-rose-400'
-                  )}
-                >
-                  {hypotheticalMove > 0 ? '+' : ''}{hypotheticalMove.toFixed(1)} pts
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-400">After cascade</span>
-                <span
-                  className={cn(
-                    'font-bold tabular-nums',
-                    simulation.totalMove > 0 ? 'text-emerald-400' : 'text-rose-400'
-                  )}
-                >
-                  {simulation.totalMove > 0 ? '+' : ''}
-                  {simulation.totalMove.toFixed(1)} pts
-                </span>
-              </div>
-              <div className="mt-1 flex items-center justify-between border-t border-zinc-800 pt-1 text-xs">
-                <span className="text-zinc-500">Signed move ratio</span>
-                <span
-                  className={cn(
-                    'font-bold',
-                    isAmplifying ? 'text-rose-400' : 'text-emerald-400'
-                  )}
-                >
-                  {totalAmplification.toFixed(2)}×
-                </span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="flex h-32 items-center justify-center text-zinc-600">
-            <div className="text-center">
-              <p className="text-sm">
-                {hypotheticalMove === 0 ? 'Drag the slider to simulate a price move' : 'Simulation unavailable for these GEX or price values'}
-              </p>
-              <p className="mt-1 text-[10px] text-zinc-700">
-                Illustrative feedback under fixed gamma and liquidity
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div className="text-[10px] text-zinc-400">
-          Illustration only: fixed snapshot gamma, baseline call/put inventory signs,
-          and an uncalibrated $2B hedge notional per SPX point. Capped at six rounds;
-          no option repricing or liquidity forecast. An unstable scenario means
-          feedback does not shrink under these assumptions.
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <div className="stack">
+    <div>
+      <div className="split"><label htmlFor={inputId}>If SPX moves by</label><output htmlFor={inputId}>{move > 0 ? '+' : move < 0 ? '−' : ''}{Math.abs(move)} points</output></div>
+      <input id={inputId} type="range" min={-reach} max={reach} step={1} value={move} aria-valuetext={`${move > 0 ? '+' : ''}${move} points`} onChange={(event) => setMove(Number(event.target.value))} />
+    </div>
+    {result ? <>
+      <dl className="stats">
+        <div><dt>After hedging</dt><dd>{formatPoints(result.totalMove)}</dd></div>
+        <div><dt>Against the first move</dt><dd>{result.ratio.toFixed(2)}×</dd></div>
+      </dl>
+      <p>{verdict}</p>
+      <table className="table">
+        <thead><tr><th>Round</th><th>Hedge</th><th>Moves price</th></tr></thead>
+        <tbody>{shown.map((step, index) => <tr key={index}>
+          <td>{index + 1}</td>
+          <td>{step.hedgeNotional === 0 ? 'No hedge needed' : `Dealers ${step.hedgeNotional > 0 ? 'buy' : 'sell'} ${formatDollars(step.hedgeNotional)}`}</td>
+          <td>{formatPoints(step.marketImpact)}<span aria-hidden="true" className="track"><i style={{ width: `${(Math.abs(step.marketImpact) / largest) * 100}%`, background: Math.sign(step.marketImpact) === Math.sign(move) ? 'var(--neg)' : 'var(--pos)' }} /></span></td>
+        </tr>)}</tbody>
+      </table>
+      {shown.length < result.steps.length && <p className="muted">Later rounds move price by less than 0.1 points.</p>}
+    </> : <p className="muted">{move === 0 ? 'Drag the slider, or focus it and use the arrow keys.' : 'This capture’s numbers cannot be simulated.'}</p>}
+    <p className="prose">Gamma stays fixed and $2B of hedging is assumed to move SPX one point. That figure is made up for illustration, so read the direction, not the size.</p>
+  </div>;
 }
 
 export const HedgingCascadeSimulator = memo(HedgingCascadeSimulatorComponent);

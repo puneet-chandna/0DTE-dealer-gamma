@@ -104,6 +104,8 @@ class VectorBTResult:
     slippage: float = 0.001
     position_size: float = 1.0
     execution_delay_bars: int = 1
+    net_gex_low: float | None = None
+    net_gex_high: float | None = None
 
 
 class VectorBTBacktester:
@@ -267,6 +269,8 @@ class VectorBTBacktester:
             slippage=slippage,
             position_size=position_size,
             execution_delay_bars=int(execution_delay_bars),
+            net_gex_low=finite_ratio(gex.min()),
+            net_gex_high=finite_ratio(gex.max()),
         )
 
     @staticmethod
