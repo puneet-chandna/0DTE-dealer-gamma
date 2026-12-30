@@ -146,7 +146,8 @@ class BlackScholesGreeks:
 
             # Include dividend yield discount factor
             discount = np.exp(-q * T_safe)
-            gamma = discount * norm.pdf(d1) / (S * sigma_safe * np.sqrt(T_safe))
+            density = np.exp(-0.5 * d1**2) / np.sqrt(2 * np.pi)  # Several times faster than norm.pdf
+            gamma = discount * density / (S * sigma_safe * np.sqrt(T_safe))
 
             # Handle T=0 case: Gamma is 0 at expiration
             gamma = np.where(T <= 0, 0.0, gamma)

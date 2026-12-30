@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.rate_limit import RateLimitMiddleware
-from app.api.routes import analytics, data, gex
+from app.api.routes import analytics, data, flow, gex
 from app.api.websocket import router as ws_router
 from app.config import get_settings
 from app.services.background import start_background_tasks, stop_background_tasks
@@ -75,6 +75,7 @@ app.add_middleware(
 app.include_router(gex.router, prefix="/api/gex", tags=["GEX"])
 app.include_router(analytics.router, prefix="/api/analytics", tags=["Analytics"])
 app.include_router(data.router, prefix="/api/data", tags=["Data"])
+app.include_router(flow.router, prefix="/api/flow", tags=["Flow"])
 app.include_router(ws_router, prefix="/ws", tags=["WebSocket"])
 
 

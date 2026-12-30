@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Iterable
+from collections import defaultdict
+from collections.abc import AsyncIterator, Iterable
 from datetime import date, datetime, time, timedelta
 from time import monotonic
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.orm import raiseload, selectinload
+from sqlalchemy.orm import defer, raiseload, selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.analytics import TradingStrategy, VolatilityAnalyzer
 from app.core.base_provider import optional_market_number
@@ -429,8 +431,8 @@ class HistoricalDataService:
             symbol=symbol,
             start_date=start_date,
             end_date=end_date,
-            # Judging an old replay capture without quality metadata needs its strikes.
-            with_strikes=include_strikes or prefer_replay,
+            with_strikes=include_strikes,
+            for_replay=prefer_replay,
         )
         records = self._filter_historically_usable_records(records)
         if prefer_replay:
@@ -439,7 +441,7 @@ class HistoricalDataService:
             records = self._filter_replay_eligible_records(
                 self._filter_historically_usable_records(
                     await self._load_latest_replay_snapshot_records(
-                        provider=provider, symbol=symbol
+                        provider=provider, symbol=symbol, with_strikes=include_strikes
                     )
                 )
             )
@@ -630,7 +632,8 @@ class HistoricalDataService:
             symbol=symbol,
             start_date=start_date,
             end_date=end_date,
-            with_strikes=prefer_replay,
+            with_strikes=False,
+            for_replay=prefer_replay,
         )
         records = self._filter_historically_usable_records(records)
         if prefer_replay:
@@ -639,7 +642,7 @@ class HistoricalDataService:
             records = self._filter_replay_eligible_records(
                 self._filter_historically_usable_records(
                     await self._load_latest_replay_snapshot_records(
-                        provider=provider, symbol=symbol
+                        provider=provider, symbol=symbol, with_strikes=False
                     )
                 )
             )
@@ -846,6 +849,7 @@ class HistoricalDataService:
                             await self._load_latest_replay_snapshot_records(
                                 provider=provider_name,
                                 symbol=underlying,
+                                with_strikes=False,
                             )
                         )
                     )
@@ -897,6 +901,7 @@ class HistoricalDataService:
                         await self._load_latest_replay_snapshot_records(
                             provider=provider_name,
                             symbol=underlying,
+                            with_strikes=True,
                         )
                     )
                 )
@@ -904,23 +909,13 @@ class HistoricalDataService:
                     return None
                 return self._record_to_snapshot(replay_records[-1])
 
+            is_wanted = (
+                self._record_is_replay_eligible
+                if replay_eligible_only
+                else self._record_is_historically_usable
+            )
             async with self._get_session_factory()() as session:
-                if not replay_eligible_only:
-                    result = await session.execute(
-                        select(GEXSnapshotRecord)
-                        .options(selectinload(GEXSnapshotRecord.strike_points))
-                        .where(
-                            GEXSnapshotRecord.provider == provider_name,
-                            GEXSnapshotRecord.symbol == underlying,
-                        )
-                        .order_by(GEXSnapshotRecord.captured_at.desc())
-                    )
-                    for candidate in result.scalars():
-                        if self._record_is_historically_usable(candidate):
-                            return self._record_to_snapshot(candidate)
-                    return None
-
-                result = await session.execute(
+                newest_first = (
                     select(GEXSnapshotRecord)
                     .options(selectinload(GEXSnapshotRecord.strike_points))
                     .where(
@@ -929,10 +924,20 @@ class HistoricalDataService:
                     )
                     .order_by(GEXSnapshotRecord.captured_at.desc())
                 )
-                for candidate in result.scalars():
-                    if self._record_is_replay_eligible(candidate):
-                        return self._record_to_snapshot(candidate)
-                return None
+                # The answer is nearly always the first one, and reading the whole history with
+                # every strike takes seconds. So read a few, then twice as many each time.
+                read, page_size = 0, 4
+                while True:
+                    page = (
+                        await session.scalars(newest_first.offset(read).limit(page_size))
+                    ).all()
+                    for candidate in page:
+                        if is_wanted(candidate):
+                            return self._record_to_snapshot(candidate)
+                    if len(page) < page_size:
+                        return None
+                    read += page_size
+                    page_size *= 2
         except Exception as exc:
             logger.warning(
                 "Latest snapshot lookup failed for %s/%s: %s",
@@ -958,6 +963,14 @@ class HistoricalDataService:
 
     @classmethod
     def _record_is_replay_eligible(cls, record: GEXSnapshotRecord) -> bool:
+        verdict = cls._saved_verdict(record)
+        if verdict is None:
+            return is_snapshot_replay_eligible(cls._record_to_snapshot(record))
+        return verdict
+
+    @staticmethod
+    def _saved_verdict(record: GEXSnapshotRecord) -> bool | None:
+        """Whether a capture was judged fit for a replay when it was saved, or None if never judged."""
         metrics = dict(record.metrics or {})
 
         explicit_eligibility = metrics.get("is_replay_eligible")
@@ -974,7 +987,7 @@ class HistoricalDataService:
         if isinstance(capture_quality, int | float):
             return float(capture_quality) > 0
 
-        return is_snapshot_replay_eligible(cls._record_to_snapshot(record))
+        return None
 
     @staticmethod
     def _record_is_historically_usable(record: GEXSnapshotRecord) -> bool:
@@ -1101,6 +1114,7 @@ class HistoricalDataService:
         start_date: date,
         end_date: date,
         with_strikes: bool = True,
+        for_replay: bool = False,
     ) -> list[GEXSnapshotRecord]:
         provider_name = provider.strip().lower()
         underlying = symbol.strip().upper()
@@ -1108,23 +1122,16 @@ class HistoricalDataService:
         end_dt = datetime.combine(end_date, time.max, tzinfo=ET)
 
         try:
+            wanted = (
+                GEXSnapshotRecord.provider == provider_name,
+                GEXSnapshotRecord.symbol == underlying,
+                GEXSnapshotRecord.captured_at >= start_dt,
+                GEXSnapshotRecord.captured_at <= end_dt,
+            )
             async with self._get_session_factory()() as session:
-                result = await session.execute(
-                    select(GEXSnapshotRecord)
-                    .options(
-                        selectinload(GEXSnapshotRecord.strike_points)
-                        if with_strikes
-                        else raiseload(GEXSnapshotRecord.strike_points)
-                    )
-                    .where(
-                        GEXSnapshotRecord.provider == provider_name,
-                        GEXSnapshotRecord.symbol == underlying,
-                        GEXSnapshotRecord.captured_at >= start_dt,
-                        GEXSnapshotRecord.captured_at <= end_dt,
-                    )
-                    .order_by(GEXSnapshotRecord.captured_at.asc())
+                return await self._read_records(
+                    session, *wanted, with_strikes=with_strikes, for_replay=for_replay
                 )
-                return result.scalars().all()
         except Exception as exc:
             logger.warning(
                 "Historical snapshot lookup failed for %s/%s: %s",
@@ -1133,6 +1140,47 @@ class HistoricalDataService:
                 exc,
             )
             return []
+
+    async def _read_records(
+        self,
+        session: AsyncSession,
+        *wanted: ColumnElement[bool],
+        with_strikes: bool,
+        for_replay: bool,
+    ) -> list[GEXSnapshotRecord]:
+        """Return the matching snapshots, oldest first.
+
+        Old captures were saved without a verdict on their quality. Judging one of those for a
+        replay needs its strikes, so they are read then even if the caller has no use for them.
+        """
+        records = (
+            await session.scalars(
+                select(GEXSnapshotRecord)
+                .options(raiseload(GEXSnapshotRecord.strike_points))
+                .where(*wanted)
+                .order_by(GEXSnapshotRecord.captured_at.asc())
+            )
+        ).all()
+        unjudged = for_replay and any(self._saved_verdict(record) is None for record in records)
+        if records and (with_strikes or unjudged):
+            # A day holds tens of thousands of strikes. Making an object of each one takes
+            # seconds, and nothing else is served meanwhile, so they stay plain rows.
+            strikes = await session.execute(
+                select(
+                    GEXByStrikePointRecord.snapshot_id,
+                    GEXByStrikePointRecord.strike,
+                    GEXByStrikePointRecord.gex_value,
+                )
+                .join(GEXByStrikePointRecord.snapshot)
+                .where(*wanted)
+                .order_by(GEXByStrikePointRecord.snapshot_id, GEXByStrikePointRecord.strike)
+            )
+            by_snapshot = defaultdict(list)
+            for row in strikes:
+                by_snapshot[row.snapshot_id].append(row)
+            for record in records:
+                set_committed_value(record, "strike_points", by_snapshot[record.id])
+        return list(records)
 
     async def _refresh_snapshot_quality_annotations(
         self,
@@ -1161,6 +1209,7 @@ class HistoricalDataService:
         *,
         provider: str,
         symbol: str,
+        with_strikes: bool,
     ) -> list[GEXSnapshotRecord]:
         provider_name = provider.strip().lower()
         underlying = symbol.strip().upper()
@@ -1168,25 +1217,50 @@ class HistoricalDataService:
 
         try:
             async with self._get_session_factory()() as session:
-                candidate_sessions = await self._load_replay_candidate_sessions(
-                    session=session,
-                    provider=provider_name,
-                    symbol=underlying,
-                )
-                for market_session in candidate_sessions:
-                    ordered_records = sorted(
-                        market_session.gex_snapshots,
-                        key=lambda record: self._normalize_timestamp(record.captured_at),
-                    )
-                    usable_records = self._filter_historically_usable_records(ordered_records)
-                    if not usable_records:
-                        continue
-                    eligible_records = self._filter_replay_eligible_records(usable_records)
-                    if eligible_records:
-                        return eligible_records
+                async for _, records in self._replay_sessions(
+                    session, provider=provider_name, symbol=underlying, with_strikes=with_strikes
+                ):
+                    return records
                 return []
         except Exception as exc:
             logger.warning("Replay lookup failed for %s/%s: %s", provider_name, underlying, exc)
+            return []
+
+    async def get_raw_captures(
+        self,
+        *,
+        provider: str,
+        symbol: str,
+        after: datetime,
+        until: datetime,
+        limit: int,
+        newest_first: bool = False,
+        with_payload: bool = True,
+    ) -> list[RawOptionsSnapshotRecord]:
+        """Return full chains captured after one moment and no later than another.
+
+        A chain is over a hundred kilobytes. Pass with_payload=False to only learn which there are.
+        """
+        order = RawOptionsSnapshotRecord.captured_at
+        try:
+            async with self._get_session_factory()() as session:
+                result = await session.execute(
+                    select(RawOptionsSnapshotRecord)
+                    .options(
+                        *([] if with_payload else [defer(RawOptionsSnapshotRecord.payload)])
+                    )
+                    .where(
+                        RawOptionsSnapshotRecord.provider == provider.strip().lower(),
+                        RawOptionsSnapshotRecord.symbol == symbol.strip().upper(),
+                        RawOptionsSnapshotRecord.captured_at > after.astimezone(ET),
+                        RawOptionsSnapshotRecord.captured_at <= until.astimezone(ET),
+                    )
+                    .order_by(order.desc() if newest_first else order.asc())
+                    .limit(limit)
+                )
+                return list(result.scalars().all())
+        except Exception as exc:
+            logger.warning("Raw capture lookup failed for %s/%s: %s", provider, symbol, exc)
             return []
 
     async def _get_latest_raw_snapshot(
@@ -1210,22 +1284,9 @@ class HistoricalDataService:
             return result.scalar_one_or_none()
 
         await self.finalize_stale_sessions()
-        candidate_sessions = await self._load_replay_candidate_sessions(
-            session=session,
-            provider=provider,
-            symbol=symbol,
-        )
-        for market_session in candidate_sessions:
-            ordered_records = sorted(
-                market_session.gex_snapshots,
-                key=lambda record: self._normalize_timestamp(record.captured_at),
-            )
-            usable_records = self._filter_historically_usable_records(ordered_records)
-            if not usable_records:
-                continue
-            if not self._filter_replay_eligible_records(usable_records):
-                continue
-
+        async for market_session, _ in self._replay_sessions(
+            session, provider=provider, symbol=symbol, with_strikes=False
+        ):
             raw_result = await session.execute(
                 select(RawOptionsSnapshotRecord)
                 .where(RawOptionsSnapshotRecord.session_id == market_session.id)
@@ -1237,21 +1298,22 @@ class HistoricalDataService:
                 return latest_raw
         return None
 
-    async def _load_replay_candidate_sessions(
+    async def _replay_sessions(
         self,
-        *,
         session: AsyncSession,
+        *,
         provider: str,
         symbol: str,
-    ) -> list[MarketSessionRecord]:
-        """Load replay candidate sessions ordered newest-first with snapshots eager-loaded."""
-        session_result = await session.execute(
+        with_strikes: bool,
+    ) -> AsyncIterator[tuple[MarketSessionRecord, list[GEXSnapshotRecord]]]:
+        """Yield each day fit for a replay with its usable snapshots, the best day first.
+
+        Days are read one at a time, because the first is nearly always the answer and the history
+        grows with every day the app is used.
+        """
+        days = await session.scalars(
             select(MarketSessionRecord)
-            .options(
-                selectinload(MarketSessionRecord.gex_snapshots).selectinload(
-                    GEXSnapshotRecord.strike_points
-                )
-            )
+            .options(raiseload(MarketSessionRecord.gex_snapshots))
             .where(
                 MarketSessionRecord.provider == provider,
                 MarketSessionRecord.symbol == symbol,
@@ -1262,7 +1324,18 @@ class HistoricalDataService:
                 MarketSessionRecord.last_captured_at.desc(),
             )
         )
-        return list(session_result.scalars().unique())
+        for day in days.all():
+            records = await self._read_records(
+                session,
+                GEXSnapshotRecord.session_id == day.id,
+                with_strikes=with_strikes,
+                for_replay=True,
+            )
+            records = self._filter_replay_eligible_records(
+                self._filter_historically_usable_records(records)
+            )
+            if records:
+                yield day, records
 
     async def _apply_retention(self, session: AsyncSession, *, reference_date: date) -> None:
         cutoff = reference_date - timedelta(days=RETENTION_DAYS)

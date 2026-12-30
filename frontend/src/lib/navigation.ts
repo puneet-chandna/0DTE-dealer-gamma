@@ -1,9 +1,11 @@
+import { GLOSSARY } from './glossary';
+
 /** The four pages, in the order of the tabs and their number keys. */
 export const PAGES = [
-  { href: '/dashboard', label: 'Dashboard' },
-  { href: '/analytics', label: 'Analytics' },
-  { href: '/dealer-flows', label: 'Dealer flows' },
-  { href: '/backtest', label: 'Backtest' },
+  { href: '/dashboard', label: 'Dashboard', about: GLOSSARY.pageDashboard },
+  { href: '/analytics', label: 'Analytics', about: GLOSSARY.pageAnalytics },
+  { href: '/dealer-flows', label: 'Dealer flows', about: GLOSSARY.pageFlows },
+  { href: '/backtest', label: 'Backtest', about: GLOSSARY.pageBacktest },
 ] as const;
 
 /** Seconds between refreshes. Zero means the screen holds still. */

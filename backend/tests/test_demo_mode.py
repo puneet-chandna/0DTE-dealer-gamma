@@ -5,11 +5,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.analytics import BacktestResult
+from app.core.constants import DEFAULT_RISK_FREE_RATE, SPX_DIVIDEND_YIELD
+from app.core.gex_calculator import GEXCalculator
 from app.core.vectorbt_backtester import VectorBTResult
 from app.main import app
 from app.models.schemas import GEXSnapshot
@@ -106,34 +109,42 @@ def test_current_gex_demo_mode_shapes_synthetic_fallback_from_latest_snapshot(mo
     assert data["net_gex"] == -7.9e8
 
 
-def test_current_gex_demo_mode_preserves_above_range_zero_gamma_relation(monkeypatch):
-    """Anchored demo current GEX should mark zero gamma as above-range when the anchor says so."""
+def test_made_up_day_agrees_with_itself_whatever_reading_it_is_shaped_on(monkeypatch):
+    """Zero gamma, net GEX, the strikes and the gamma map all come from one made-up chain."""
     import app.api.routes.gex as gex_routes
+    from app.core.demo_data import DemoDataService
 
-    anchor_snapshot = _build_snapshot(
-        spot_price=6030.0,
-        net_gex=-8.2e8,
-        zero_gamma_level=6175.0,
-    )
+    anchor_snapshot = _build_snapshot(spot_price=6030.0, net_gex=-8.2e8, zero_gamma_level=6175.0)
     anchor_snapshot.metrics["zero_gamma_crossing_found"] = False
-    anchor_snapshot.metrics["zero_gamma_relation"] = "above_range"
+    now = datetime(2026, 3, 25, 13, 10, tzinfo=ET)
+
+    for anchor in (None, anchor_snapshot):
+        service = DemoDataService()
+        snapshot = service.get_current_snapshot("SPX", now=now, anchor_snapshot=anchor)
+        book = service.get_day_book("SPX", snapshot, anchor)
+        rate = DEFAULT_RISK_FREE_RATE
+        net, _ = book.exposure(
+            np.array([snapshot.spot_price]), now, rate=rate, dividend_yield=SPX_DIVIDEND_YIELD
+        )
+        years = np.full(len(book.strikes), (book.expires[0] - now.timestamp()) / (365.25 * 86400))
+        level, found, relation = GEXCalculator()._find_zero_gamma_level(
+            book.strikes, book.types, np.abs(book.contracts), book.volatility, years,
+            snapshot.spot_price, rate,
+        )
+
+        assert net[0] == pytest.approx(snapshot.net_gex)
+        assert sum(snapshot.gex_by_strike.values()) == pytest.approx(snapshot.net_gex)
+        assert snapshot.zero_gamma_level == pytest.approx(level, abs=0.01)
+        assert snapshot.metrics["zero_gamma_crossing_found"] is found is True
+        assert snapshot.metrics["zero_gamma_relation"] == relation
 
     monkeypatch.setattr(gex_routes, "_get_replay_snapshot", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        gex_routes,
-        "_get_latest_persisted_snapshot",
-        AsyncMock(return_value=anchor_snapshot),
+        gex_routes, "_get_latest_persisted_snapshot", AsyncMock(return_value=anchor_snapshot)
     )
-
-    response = client.get(
-        "/api/gex/current",
-        params={"demo": "true", "provider": "yfinance", "symbol": "SPX"},
-    )
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["metrics"]["zero_gamma_crossing_found"] is False
-    assert data["metrics"]["zero_gamma_relation"] == "above_range"
+    data = client.get("/api/gex/current", params={"demo": "true", "provider": "yfinance"}).json()
+    # The price stays near the reading it is shaped on.
+    assert abs(data["spot_price"] - 6030.0) < 100
 
 
 def test_current_gex_demo_mode_synthetic_fallback_includes_advanced_analytics(monkeypatch):
@@ -419,7 +430,7 @@ def test_demo_call_gex_adds_and_put_gex_takes_away(net, call, put):
     day = date(2026, 3, 25)
     session = DemoDataService._get_session("SPX", day)
     if net is not None:
-        session = DemoDataService._get_anchored_session("SPX", day, 5900.0, net, 5885.0, call, put)
+        session = DemoDataService._get_anchored_session("SPX", day, 5900.0, net, call, put)
     gex = session.gex_data
 
     assert (gex["total_call_gex"] >= 0).all()
@@ -464,6 +475,19 @@ def test_demo_history_in_larger_steps_is_never_in_the_future(interval):
 
     assert snapshots
     assert all(snapshot.timestamp <= now for snapshot in snapshots)
+
+
+@pytest.mark.parametrize("interval", ["1m", "5m", "1h", "1d", "1wk"])
+def test_strikes_of_a_longer_step_add_up_to_its_net_gex(interval):
+    from app.core.demo_data import DemoDataService
+
+    now = datetime(2026, 3, 25, 15, 58, tzinfo=ET)
+    rows = DemoDataService().get_historical_snapshots(
+        "SPX", date(2026, 3, 23), date(2026, 3, 25), interval, now=now
+    )
+    assert rows
+    for snapshot in rows[-3:]:
+        assert sum(snapshot.gex_by_strike.values()) == pytest.approx(snapshot.net_gex, rel=1e-6)
 
 
 def test_demo_history_endpoint_returns_the_whole_session():
@@ -721,8 +745,8 @@ def test_anchored_demo_day_still_moves_around_a_large_net_gex(anchor_net_gex):
     trading_date = date(2026, 3, 27)
     base = DemoDataService._get_session("SPX", trading_date).gex_data["net_gex"]
     anchored = DemoDataService._get_anchored_session(
-        "SPX", trading_date, 6000.0, anchor_net_gex, None, None, None
+        "SPX", trading_date, 6000.0, anchor_net_gex, None, None
     ).gex_data["net_gex"]
 
     assert anchored.mean() == pytest.approx(anchor_net_gex)
-    assert anchored.std() == pytest.approx(base.std())
+    assert anchored.std() > base.std() / 2

@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { useUIStore } from '@/stores/uiStore';
 
-const MARKET_QUERIES = ['gex', 'analytics', 'iv-surface', 'technical-indicators'];
+const MARKET_QUERIES = ['gex', 'flow', 'analytics', 'iv-surface', 'technical-indicators'];
 
 /** Fetch everything on screen again. A backtest only reruns when it is submitted. */
 export function useRefresh(): () => void {

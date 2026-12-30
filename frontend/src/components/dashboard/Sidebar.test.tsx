@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Sidebar } from './Sidebar';
 import { useOverlayStore } from '@/stores/overlayStore';
-import type { GEXSnapshot } from '@/types';
+import { activity, fit } from '@/test/flow';
+import type { ActivityResponse, GEXSnapshot } from '@/types';
 
 const sampleGex: GEXSnapshot = {
   timestamp: '2026-03-30T16:00:00Z',
@@ -29,6 +30,9 @@ const storeState = vi.hoisted(() => ({
   },
 }));
 
+const flow = vi.hoisted(() => ({ activity: undefined as ActivityResponse | undefined }));
+vi.mock('@/hooks/useFlow', () => ({ useActivity: () => ({ data: flow.activity }) }));
+
 vi.mock('@/stores/uiStore', () => ({
   useUIStore: () => storeState.state,
 }));
@@ -44,6 +48,7 @@ vi.mock('@/hooks/useAnalyticsData', () => ({
 
 describe('Sidebar layout variants', () => {
   beforeEach(() => {
+    flow.activity = undefined;
     storeState.state = {
       isSidebarOpen: true,
       toggleSidebar: vi.fn(),
@@ -71,32 +76,32 @@ describe('Sidebar layout variants', () => {
     expect(screen.getByRole('region', { name: 'Current readings' })).toHaveTextContent('Net GEX—Calls—Puts—');
   });
 
-  it('shows the Hawkes score and the flows that need no price move, and leaves them out when a capture has none', () => {
-    const { rerender } = render(<Sidebar gexData={{ ...sampleGex, advanced_analytics: {
-      smoothed_net_gex: null,
-      hawkes: { call_intensity: 1.2, put_intensity: 3.4, net_toxicity: -2.2, squeeze_score: 0.62, baseline_ready: true },
-      charm_vanna: { charm_flow: 2.4e6, vanna_flow: -6.41e5, net_hidden_flow: 1.759e6 },
-    } as unknown as GEXSnapshot['advanced_analytics'] }} />);
-    expect(screen.getByRole('heading', { name: 'Hawkes activity' })).toBeInTheDocument();
-    expect(screen.getByText('62 / 100')).toBeInTheDocument();
-    expect(screen.queryByText(/still learning/i)).not.toBeInTheDocument();
-    expect(screen.getByText('−$641K')).toHaveClass('minus');
-    rerender(<Sidebar gexData={sampleGex} />);
+  it('shows the trading pace, and leaves it out until it is known', () => {
+    const { rerender } = render(<Sidebar gexData={sampleGex} />);
     expect(screen.queryByRole('heading', { name: 'Hawkes activity' })).not.toBeInTheDocument();
+    flow.activity = activity({}, { put: fit({ now: 3200 }) });
+    rerender(<Sidebar gexData={{ ...sampleGex }} />);
+    expect(screen.getByRole('heading', { name: 'Hawkes activity' })).toBeInTheDocument();
+    expect(screen.getByText(/^Puts are trading at 3\.2× their usual pace/)).toBeInTheDocument();
+    expect(screen.getByText('7,300 put')).toBeInTheDocument();
   });
 
-  it('says the Hawkes score is quiet rather than showing bare zeros', () => {
-    const at = (call_intensity: number, baseline_ready = true) => ({ ...sampleGex, advanced_analytics: {
-      smoothed_net_gex: null, charm_vanna: null,
-      hawkes: { call_intensity, put_intensity: 0, net_toxicity: 0, squeeze_score: 0, baseline_ready },
-    } as unknown as GEXSnapshot['advanced_analytics'] });
-    const { rerender } = render(<Sidebar gexData={at(0.004)} />);
-    expect(screen.getByText(/quiet just now/i)).toBeInTheDocument();
-    rerender(<Sidebar gexData={at(0.02)} />);
-    expect(screen.queryByText(/quiet just now/i)).not.toBeInTheDocument();
-    rerender(<Sidebar gexData={at(0, false)} />);
-    expect(screen.queryByText(/quiet just now/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/still learning/i)).toBeInTheDocument();
+  it('shows the flows that need no price move, and leaves them out when a capture has none', () => {
+    const { rerender } = render(<Sidebar gexData={{ ...sampleGex, advanced_analytics: {
+      smoothed_net_gex: null, hawkes: null, charm_vanna: { charm_flow: 2.4e6, vanna_flow: -6.41e5, net_hidden_flow: 1.759e6 },
+    } as unknown as GEXSnapshot['advanced_analytics'] }} />);
+    expect(screen.getByText('+$2.4M')).toHaveClass('plus');
+    expect(screen.getByText('−$641K')).toHaveClass('minus');
+    rerender(<Sidebar gexData={sampleGex} />);
+    expect(screen.queryByRole('heading', { name: 'If price stands still' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all dealer flows' })).toHaveAttribute('href', '/dealer-flows');
+  });
+
+  it('explains a reading in plain words, with what it says right now', () => {
+    render(<Sidebar gexData={{ ...sampleGex, metrics: { zero_gamma_crossing_found: true } }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zero gamma' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('The price where dealers change sides.');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('It is 50 points above the price.');
   });
 
   it('labels zero gamma as below range when no in-range crossing exists', () => {

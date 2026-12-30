@@ -1,37 +1,22 @@
-/* Dealer flows: five tools on one page, sized from the page's own width. */
+/* Dealer flows: the map gets most of the window, and the two readings under it share the rest. */
 .flows-page { container: flows / inline-size; flex: 1 0 auto; display: flex; flex-direction: column; }
-.flows-page .key { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.flows-page .board { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: minmax(24rem, 1.5fr) minmax(22.5rem, 1fr); }
+.flows-page .map-pane { grid-column: 1 / -1; min-width: 0; display: flex; background: var(--bg); }
+.flows-page .board .pane { padding: .9rem 1.4rem; }
+.flows-page .board h2 { font-size: 1.07rem; }
+.flows-page .board .pane > h2 { margin-bottom: .3rem; }
+.flows-page .activity-pane > .small { margin-top: .5rem; }
 
-.flows-page .board { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(28rem, 1fr) minmax(24rem, auto); }
-.flows-page .board .pane { grid-column: span 2; padding: .8rem 1.4rem; }
-.flows-page .board .field-pane { grid-column: span 4; }
-.flows-page .board .pane-head { margin-bottom: .1rem; }
-.flows-page .board .note { min-height: 1.45em; margin-bottom: .6rem; color: var(--text-2); }
-.flows-page .board .tool { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.flows-page .board .tool > * { flex: 1; min-height: 0; }
-.flows-page .board details { margin-top: .6rem; }
-
-@container flows (max-width: 1500px) {
-  .flows-page .key > div:not(:first-child) { padding-left: 1rem; }
-  .flows-page .readout { column-gap: 1rem; }
-  .flows-page .board .note { font-size: .93rem; }
+/* Beside the profile's name the sentence needs a second line. Its room is kept, so the map stays put. */
+@container flows (max-width: 1720px) {
+  .map-says { min-height: 4.5rem; }
 }
 @container flows (max-width: 1100px) {
-  .flows-page .key { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .flows-page .key > div:nth-child(3n + 1) { padding-left: 1.4rem; }
-  .flows-page .board { grid-template-rows: 28rem; grid-auto-rows: minmax(27rem, auto); }
-  .flows-page .board .pane { grid-column: span 3; }
-  .flows-page .board .field-pane { grid-column: 1 / -1; }
+  .flows-page .board { grid-template-columns: minmax(0, 1fr); grid-template-rows: 32rem auto 22rem; }
+  .activity-panel .plot { min-height: 14rem; }
 }
 @container flows (max-width: 700px) {
-  .flows-page .key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .flows-page .key > div:nth-child(n) { padding-left: 1rem; }
-  .flows-page .key > div:nth-child(odd) { padding-left: 1.4rem; }
-  .flows-page .board { grid-template-rows: 38rem; }
-  .flows-page .board .pane { grid-column: 1 / -1; }
-  .flows-page .readout .minor { display: none; }
-}
-/* A tall window shares its extra room between both rows. */
-@media (min-height: 1250px) {
-  @container flows (min-width: 1101px) { .flows-page .board { grid-template-rows: minmax(25rem, 1.1fr) minmax(24rem, 1fr); } }
+  .activity-panel { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+  .map-says { min-height: 5.6rem; }
+  .map-key .hint { margin-left: 0; }
 }

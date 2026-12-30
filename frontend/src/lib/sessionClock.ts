@@ -18,7 +18,4 @@ export function sessionClock(data: Pick<GEXSnapshot, 'timestamp' | 'metrics'>): 
   return remaining > 0 && elapsed >= 0 ? { elapsed, remaining } : null;
 }
 
-/** Gamma of an option at the money against 9:30, from time alone: √(minutes in the session ÷ minutes left). */
-export const gammaFactor = (session: number, remaining: number) => Math.sqrt(session / remaining);
-
 export const timeLeft = (minutes: number) => (minutes < 1 ? '<1m' : `${Math.floor(minutes / 60)}h ${Math.floor(minutes % 60)}m`);

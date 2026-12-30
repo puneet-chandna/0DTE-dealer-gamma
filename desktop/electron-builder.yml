@@ -23,7 +23,7 @@ deb:
 mac:
   target: [dmg, zip]
   category: public.app-category.finance
-  icon: icon.png
+  icon: mac.png # On the grid Apple asks for. A bigger body stands out in the Dock.
   hardenedRuntime: true
   entitlements: icon/entitlements.mac.plist
   entitlementsInherit: icon/entitlements.mac.plist

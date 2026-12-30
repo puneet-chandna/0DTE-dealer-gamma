@@ -5,8 +5,10 @@ import { ChartErrorBoundary, EquityCurveChart } from '@/components/charts';
 import { DataContext } from '@/components/ui/DataContext';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Figure } from '@/components/ui/Figure';
+import { Hint, HintOver } from '@/components/ui/Hint';
 import { useVectorbtBacktest } from '@/hooks/useAnalyticsData';
 import { levelsInside, neverReached } from '@/lib/backtestLevels';
+import { GLOSSARY, type Explanation } from '@/lib/glossary';
 import { signed } from '@/lib/priceStats';
 import { formatGEX, formatMarketTimestamp, getCurrentTradingDateString, isFutureMarketDate } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
@@ -27,13 +29,13 @@ interface BacktestParams {
 
 /** Each number is typed in the unit people think in, and sent in the unit the API takes. */
 const NUMBERS = [
-  { key: 'entry_threshold', label: 'Buy below ($B)', scale: 1e-9, step: 'any' },
-  { key: 'exit_threshold', label: 'Sell above ($B)', scale: 1e-9, step: 'any' },
-  { key: 'initial_cash', label: 'Starting cash ($)', scale: 1, min: 1, step: 'any' },
-  { key: 'position_size', label: 'Cash per trade (%)', scale: 100, min: 1, max: 100, step: 'any' },
-  { key: 'fees', label: 'Fee (%)', scale: 100, min: 0, max: 99, step: 'any' },
-  { key: 'slippage', label: 'Slippage (%)', scale: 100, min: 0, max: 99, step: 'any' },
-  { key: 'execution_delay_bars', label: 'Bars before a fill', scale: 1, min: 1, max: 30, step: 1 },
+  { key: 'entry_threshold', label: 'Buy below ($B)', about: GLOSSARY.buyBelow, scale: 1e-9, step: 'any' },
+  { key: 'exit_threshold', label: 'Sell above ($B)', about: GLOSSARY.sellAbove, scale: 1e-9, step: 'any' },
+  { key: 'initial_cash', label: 'Starting cash ($)', about: GLOSSARY.startingCash, scale: 1, min: 1, step: 'any' },
+  { key: 'position_size', label: 'Cash per trade (%)', about: GLOSSARY.cashPerTrade, scale: 100, min: 1, max: 100, step: 'any' },
+  { key: 'fees', label: 'Fee (%)', about: GLOSSARY.fee, scale: 100, min: 0, max: 99, step: 'any' },
+  { key: 'slippage', label: 'Slippage (%)', about: GLOSSARY.slippage, scale: 100, min: 0, max: 99, step: 'any' },
+  { key: 'execution_delay_bars', label: 'Bars before a fill', about: GLOSSARY.fillDelay, scale: 1, min: 1, max: 30, step: 1 },
 ] as const;
 
 /** 0.07 × 100 is 7.000000000000001 in floating point. Nobody should have to see that. */
@@ -43,8 +45,8 @@ const gain = (value: number) => `${signed(value * 100, 2)}%`;
 const ratio = (value: number | null) => (value === null ? '—' : value.toFixed(2).replace('-', '−'));
 
 /** Money made or lost is green or red. Any other signed number keeps the colours it has everywhere else. */
-function Stat({ label, value, money = false, title }: { label: string; value: string; money?: boolean; title?: string }) {
-  return <><dt title={title}>{label}</dt><dd className={money ? 'money' : undefined}><Figure>{value}</Figure></dd></>;
+function Stat({ about, value, money = false }: { about: Explanation; value: string; money?: boolean }) {
+  return <><dt><Hint about={about}>{about.title}</Hint></dt><dd className={money ? 'money' : undefined}><Figure>{value}</Figure></dd></>;
 }
 
 /** Results in the order people ask for them: how much, at what risk, from how many trades. */
@@ -60,15 +62,15 @@ function Stats({ result, startingCash }: { result?: VectorBTBacktestResult; star
       <p className="total"><Figure>{of((done) => gain(done.total_return))}</Figure></p>
       <p className="muted">{made === null ? 'Waiting for the run' : Math.abs(made) < 0.005 ? 'The account ended where it started' : <>{made > 0 ? 'Made' : 'Lost'} ${Math.abs(made).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</>}</p>
       <dl className="readings">
-        <Stat label="Deepest fall" value={of((done) => gain(-Math.abs(done.max_drawdown)))} money title="The furthest the account dropped below its own highest value" />
+        <Stat about={GLOSSARY.deepestFall} value={of((done) => gain(-Math.abs(done.max_drawdown)))} money />
       </dl>
     </div>
     <div>
       <h3>Return for the risk taken</h3>
       <dl className="readings">
-        <Stat label="Sharpe" value={of((done) => ratio(done.sharpe_ratio))} title="Return against how much the account moved" />
-        <Stat label="Sortino" value={of((done) => ratio(done.sortino_ratio))} title="Return against how much the account moved down" />
-        <Stat label="Calmar" value={of((done) => ratio(done.calmar_ratio))} title="Return against the deepest fall" />
+        <Stat about={GLOSSARY.sharpe} value={of((done) => ratio(done.sharpe_ratio))} />
+        <Stat about={GLOSSARY.sortino} value={of((done) => ratio(done.sortino_ratio))} />
+        <Stat about={GLOSSARY.calmar} value={of((done) => ratio(done.calmar_ratio))} />
       </dl>
       <p className="prose small">Scaled to a year, which makes them extreme on short runs.</p>
     </div>
@@ -78,13 +80,13 @@ function Stats({ result, startingCash }: { result?: VectorBTBacktestResult; star
         ? <div className="won-lost" role="img" aria-label={`${result.winning_trades} won, ${result.losing_trades} lost`}><i style={{ flexGrow: result.winning_trades }} /><i style={{ flexGrow: result.losing_trades }} /></div>
         : <div className="won-lost" aria-hidden="true" />}
       <dl className="readings">
-        <Stat label="Trades closed, open" value={of((done) => `${closed}, ${done.open_trades ?? 0}`)} />
-        <Stat label="Won, lost" value={trade((done) => `${done.winning_trades}, ${done.losing_trades}`)} />
-        <Stat label="Win rate" value={trade((done) => percent(done.win_rate))} />
-        <Stat label="Best trade" value={trade((done) => gain(done.best_trade))} money />
-        <Stat label="Worst trade" value={trade((done) => gain(done.worst_trade))} money />
-        <Stat label="Average hold" value={trade((done) => `${done.avg_trade_duration_minutes.toFixed(0)}m`)} />
-        <Stat label="Profit factor" value={trade((done) => ratio(done.profit_factor))} title="Money won for each dollar lost" />
+        <Stat about={GLOSSARY.tradesClosed} value={of((done) => `${closed}, ${done.open_trades ?? 0}`)} />
+        <Stat about={GLOSSARY.wonLost} value={trade((done) => `${done.winning_trades}, ${done.losing_trades}`)} />
+        <Stat about={GLOSSARY.winRate} value={trade((done) => percent(done.win_rate))} />
+        <Stat about={GLOSSARY.bestTrade} value={trade((done) => gain(done.best_trade))} money />
+        <Stat about={GLOSSARY.worstTrade} value={trade((done) => gain(done.worst_trade))} money />
+        <Stat about={GLOSSARY.averageHold} value={trade((done) => `${done.avg_trade_duration_minutes.toFixed(0)}m`)} />
+        <Stat about={GLOSSARY.profitFactor} value={trade((done) => ratio(done.profit_factor))} />
       </dl>
       {result && closed === 0 && <p className="prose small">No trade closed, so there are no trade statistics.</p>}
     </div>
@@ -181,8 +183,8 @@ export default function BacktestPage() {
           <div><label htmlFor="backtest-start">From</label><input id="backtest-start" className="field" type="date" required max={params.end_date || today} value={params.start_date} onChange={(event) => set({ start_date: event.target.value })} /></div>
           <div><label htmlFor="backtest-end">To</label><input id="backtest-end" className="field" type="date" required min={params.start_date} max={today} value={params.end_date} onChange={(event) => set({ end_date: event.target.value })} /></div>
           {futureDate && <p role="alert" className="notice small full">That date is in the future. The latest session you can test is {today}.</p>}
-          {NUMBERS.map(({ key, label, scale, ...limits }) => <div key={key} className={key === 'execution_delay_bars' ? 'full' : undefined}>
-            <label htmlFor={`backtest-${key}`}>{label}</label>
+          {NUMBERS.map(({ key, label, about, scale, ...limits }) => <div key={key} className={key === 'execution_delay_bars' ? 'full' : undefined}>
+            <HintOver about={about}><label htmlFor={`backtest-${key}`}>{label}</label></HintOver>
             <input id={`backtest-${key}`} className="field" type="number" required {...limits} value={clean(params[key] * scale)} onChange={(event) => set({ [key]: clean(Number(event.target.value) / scale) })} />
           </div>)}
           <button type="submit" className="btn primary full" disabled={running || !validDates}>{running ? 'Running' : 'Run backtest'}</button>
@@ -190,7 +192,7 @@ export default function BacktestPage() {
         <p className="prose spaced">Levels are net GEX. Fees and slippage are charged on the way in and again on the way out. Only days this app has captured can be tested. Past results do not predict future ones.</p>
       </section>
       <section className="pane" aria-label="Equity">
-        <div className="pane-head"><h2>Account value</h2>
+        <div className="pane-head"><h2><Hint about={GLOSSARY.accountValue}>Account value</Hint></h2>
           {result && !unchanged && <p role="status" className="notice">Settings changed since this run</p>}
           {result && <span className="muted end">{formatMarketTimestamp(result.provenance?.actual_start ?? result.start_date)} to {formatMarketTimestamp(result.provenance?.actual_end ?? result.end_date)}</span>}
         </div>

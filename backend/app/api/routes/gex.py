@@ -3,8 +3,10 @@
 Provides real-time GEX data, strike breakdowns, and market regime detection.
 """
 
+import asyncio
 import logging
 from datetime import date, datetime
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -21,7 +23,9 @@ from app.core import (
     get_data_client,
 )
 from app.core.advanced_analytics import enrich_snapshot_with_advanced_analytics
+from app.core.data_acquisition import get_current_trading_date, is_market_open
 from app.core.demo_data import get_demo_data_service
+from app.core.market_calendar import session_close
 from app.core.provenance import live_capture_metadata
 from app.core.provider_timeouts import get_live_fetch_timeout_seconds
 from app.core.rate_provider import get_rate_provider
@@ -31,6 +35,12 @@ from app.models.schemas import (
     GEXHistorical,
     GEXSnapshot,
     RegimeData,
+)
+from app.services.after_close import (
+    ANSWER_STANDS_SECONDS,
+    CLOSED_WAIT_SECONDS,
+    FAILURE_STANDS_SECONDS,
+    FINAL_STRETCH,
 )
 from app.services.cache import get_cache
 from app.services.historical_data import get_historical_data_service
@@ -43,6 +53,9 @@ router = APIRouter(dependencies=[Depends(validate_provider_query)])
 ET = ZoneInfo("America/New_York")
 # A whole session of one-minute snapshots, with room to spare
 MAX_DEMO_HISTORY = 500
+# After the close: until when not to ask a source again, and what to say meanwhile.
+_asked_after_close: dict[str, tuple[float, Exception]] = {}
+_live_fetches: dict[str, asyncio.Task[dict]] = {}
 # Module-level instances (lazy initialization)
 _gex_calculator: GEXCalculator | None = None
 
@@ -217,6 +230,65 @@ def _get_cached_snapshot_payload(
     return None
 
 
+async def _fetch_usable_snapshot(
+    symbol: str,
+    provider: str,
+    *,
+    cache,
+    cache_key: str,
+    legacy_key: str | None,
+) -> dict:
+    """Fetch the live chain and keep the result, or say why it can't be used."""
+    closed = not is_market_open()
+    ask_again_at, reason = _asked_after_close.get(cache_key, (0.0, None))
+    if closed and reason and monotonic() < ask_again_at:
+        raise reason.with_traceback(None)
+
+    try:
+        live_snapshot = await _get_live_gex_snapshot(symbol, provider)
+    except Exception as error:
+        if closed:
+            _asked_after_close[cache_key] = (monotonic() + FAILURE_STANDS_SECONDS, error)
+        raise
+    if closed:
+        _asked_after_close[cache_key] = (
+            monotonic() + ANSWER_STANDS_SECONDS,
+            RuntimeError("the market is closed and the source has already been asked"),
+        )
+    if _snapshot_is_mock(live_snapshot):
+        raise RuntimeError("live provider returned mock data")
+    if not is_snapshot_replay_eligible(live_snapshot):
+        raise RuntimeError("live provider returned a low-quality snapshot")
+
+    cache.update_spot_price(live_snapshot["spot_price"], symbol=symbol, provider=provider)
+    cache.set(cache_key, live_snapshot)
+    if legacy_key is not None:
+        cache.set(legacy_key, live_snapshot)
+    return live_snapshot
+
+
+def _shared_live_fetch(symbol: str, provider: str, **caching) -> asyncio.Task[dict]:
+    """Return the fetch already running for this stream, or start one.
+
+    A page asks for several readings of the same chain at once, and one fetch answers them all.
+    """
+    key = f"{symbol}:{provider}"
+    running = _live_fetches.get(key)
+    if running and not running.done() and running.get_loop() is asyncio.get_running_loop():
+        return running
+
+    def settle(task: asyncio.Task[dict]) -> None:
+        if _live_fetches.get(key) is task:
+            del _live_fetches[key]
+        if not task.cancelled():
+            task.exception()  # Read it, so a fetch nobody waited for doesn't log a warning
+
+    task = asyncio.create_task(_fetch_usable_snapshot(symbol, provider, **caching))
+    _live_fetches[key] = task
+    task.add_done_callback(settle)
+    return task
+
+
 async def _resolve_best_snapshot_payload(
     *,
     symbol: str,
@@ -224,6 +296,7 @@ async def _resolve_best_snapshot_payload(
     default_provider: str,
     cache,
 ) -> dict:
+    """Return the best snapshot there is: fresh, live, stale or saved, in that order."""
     cache_key = f"gex:current:{symbol}:{active_provider}"
     legacy_key = f"gex:current:{symbol}" if active_provider == default_provider else None
 
@@ -238,38 +311,44 @@ async def _resolve_best_snapshot_payload(
         logger.debug("Serving current GEX from cache for %s (%s)", symbol, active_provider)
         return fresh_snapshot
 
-    live_error: Exception | None = None
-    try:
-        live_snapshot = await _get_live_gex_snapshot(symbol, active_provider)
+    def last_cached() -> dict | None:
+        return _get_cached_snapshot_payload(
+            cache=cache,
+            cache_key=cache_key,
+            legacy_key=legacy_key,
+            provider=active_provider,
+            fresh_only=False,
+        )
 
-        if _snapshot_is_mock(live_snapshot):
-            live_error = RuntimeError("live provider returned mock data")
-        elif not is_snapshot_replay_eligible(live_snapshot):
-            live_error = RuntimeError("live provider returned a low-quality snapshot")
-        else:
-            cache.update_spot_price(
-                live_snapshot["spot_price"], symbol=symbol, provider=active_provider,
-            )
-            cache.set(cache_key, live_snapshot)
-            if legacy_key is not None:
-                cache.set(legacy_key, live_snapshot)
-            return live_snapshot
+    closed = not is_market_open()
+    stale_snapshot = last_cached() if closed else None
+    saved = None
+    if closed and stale_snapshot is None:
+        saved = await _get_latest_persisted_snapshot(symbol=symbol, provider=active_provider)
+        closed_at = session_close(get_current_trading_date())
+        if saved is not None and saved.timestamp.astimezone(ET) >= closed_at - FINAL_STRETCH:
+            return _serialize_persisted_snapshot(saved, provider=active_provider)
+
+    live_error: Exception | None = None
+    earlier = stale_snapshot or saved
+    try:
+        fetch = _shared_live_fetch(
+            symbol, active_provider, cache=cache, cache_key=cache_key, legacy_key=legacy_key,
+        )
+        # Shielded, because someone leaving the page must not cancel it for everyone else
+        return await asyncio.wait_for(
+            asyncio.shield(fetch), CLOSED_WAIT_SECONDS if earlier is not None else None,
+        )
     except Exception as exc:
         live_error = exc
 
-    stale_snapshot = _get_cached_snapshot_payload(
-        cache=cache,
-        cache_key=cache_key,
-        legacy_key=legacy_key,
-        provider=active_provider,
-        fresh_only=False,
-    )
+    stale_snapshot = stale_snapshot or last_cached()
     if stale_snapshot is not None:
         logger.warning("Returning stale cached GEX snapshot for %s (%s)", symbol, active_provider)
         stale_snapshot["metrics"] = {**stale_snapshot.get("metrics", {}), "is_stale": True}
         return stale_snapshot
 
-    persisted_snapshot = await _get_latest_persisted_snapshot(
+    persisted_snapshot = saved or await _get_latest_persisted_snapshot(
         symbol=symbol,
         provider=active_provider,
     )
