@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rehedge: push the price, and see who pushes back</title>
+<meta name="description" content="See where option dealers have to trade when the S&P 500 moves, by strike, through the day. A free desktop app for Linux and Mac, and for any browser.">
+<meta name="theme-color" content="#0e0e0e">
+<meta property="og:title" content="Rehedge">
+<meta property="og:description" content="Push the price, and see who pushes back.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rehedge.in/">
+<meta property="og:image" content="https://rehedge.in/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://rehedge.in/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/plex-condensed-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plex-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<a class="skip" href="#get">Skip to download</a>
+<canvas id="ground" aria-hidden="true"></canvas>
+<div id="marks" aria-hidden="true">
+  <i id="band"></i>
+  <b id="tag">7,360.00<svg viewBox="0 0 8 14" width="8" height="14"><path d="M1 5l3-3 3 3M1 9l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></b>
+</div>
+
+<header class="bar">
+  <a class="brand" href="#top"><img src="icon.svg" alt="" width="26" height="26">Rehedge</a>
+  <nav>
+    <a href="#maths">The maths</a>
+    <a href="https://github.com/puneet-chandna/rehedge">Source</a>
+    <a class="get" href="#get">Get it</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="beat hero" id="push">
+    <div class="words">
+      <h1>Push the price. <span id="answer">Dealers push back.</span></h1>
+      <p id="ledger">Every time the S&amp;P 500 moves, option dealers have to trade to stay even. Rehedge shows where that slows the market, and where it speeds it up.</p>
+      <p class="act"><a class="button" href="#get">Get Rehedge</a> <span id="hint">Drag it up or down</span></p>
+    </div>
+    <div id="hand" role="slider" tabindex="0" aria-label="S&P 500 price in the example market" aria-valuemin="7236" aria-valuemax="7484" aria-valuenow="7360"><i id="grip"></i></div>
+  </section>
+
+  <section class="beat right">
+    <div class="words">
+      <h2><span class="pos">Blue ground holds.</span> <span class="neg">Orange ground slides.</span></h2>
+      <p>A dealer who sold you an option doesn’t want to bet on the market. So each time the price moves, they buy or sell the index to cancel it out. That is rehedging.</p>
+      <p>On blue ground they trade against the move, and it slows. On orange ground they trade with it, and it runs.</p>
+    </div>
+  </section>
+
+  <section class="beat">
+    <div class="words">
+      <h2>By 4 PM, the whole day stands on a few strikes.</h2>
+      <p>These options expire today. As the time runs out, a gentle hill at the open turns into a spike, and ten points can be the difference between a market that holds and one that slides.</p>
+    </div>
+  </section>
+
+  <section class="beat above" id="above">
+    <div class="stage">
+      <figure>
+        <img id="app" src="app.webp" width="1600" height="860" alt="The Rehedge app: the price today over blue and orange strike bands, gamma for each strike beside it, and net gamma exposure on the right." decoding="async">
+      </figure>
+      <div class="words">
+        <h2>Seen from above, it’s the app.</h2>
+        <p>Time runs across and strikes run up. The app draws it from today’s market and keeps it moving. This is the app itself, given the same example market.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="plain" id="maths">
+    <h2>No black box.</h2>
+    <p class="lead">This is the whole idea, on one strike of the example market above.</p>
+    <dl class="sum" id="sum">
+      <div><dt>contracts</dt><dd data-part="contracts"></dd></div>
+      <div><dt>gamma of each</dt><dd data-part="gamma"></dd></div>
+      <div><dt>shares each</dt><dd>100</dd></div>
+      <div><dt>price squared</dt><dd data-part="square"></dd></div>
+      <div><dt>for a 1% move</dt><dd>0.01</dd></div>
+      <div class="total"><dt>dealers must trade</dt><dd data-part="gex"></dd></div>
+    </dl>
+    <div class="notes">
+      <div>
+        <h3>What it assumes</h3>
+        <p>Dealers are long calls and short puts. Only the dealers know who really holds what, so the sign is a guess, and sometimes a wrong one. The app says so beside its numbers.</p>
+      </div>
+      <div>
+        <h3>What it isn’t</h3>
+        <p>A signal. It shows where hedging pressure may sit, not where the price will go. Free quotes can be 15 minutes late, and open interest changes once a day.</p>
+      </div>
+      <div>
+        <h3>What this page runs</h3>
+        <p>The app’s formula, checked against the app by a test. Every frame, your graphics card adds up Black-Scholes gamma over all 27 strikes for each of <span id="points"></span> points of ground. No mesh is stored anywhere: each point works out its own place.</p>
+      </div>
+      <div>
+        <h3>What the app runs</h3>
+        <p>One Python server on your own computer that solves volatility from the quotes, works out the gamma and streams it to the screen. More than 1,000 automated tests, and signed updates on Ubuntu and Debian.</p>
+      </div>
+    </div>
+    <details>
+      <summary>Read the shader that draws the ground</summary>
+      <pre tabindex="0"><code id="shader"></code></pre>
+    </details>
+  </section>
+
+  <section class="plain" id="get">
+    <h2>Get Rehedge</h2>
+    <p class="lead" id="release">Free for noncommercial use. It runs on your own computer, with no account.</p>
+    <ol class="ways">
+      <li data-os="linux mac">
+        <h3>Linux and Mac app</h3>
+        <p>A window of its own. On Ubuntu and Debian it updates with <code>apt upgrade</code>.</p>
+        <div class="command"><code>curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh | <span>sh -s -- --desktop</span></code><button type="button">Copy</button></div>
+      </li>
+      <li data-os="windows">
+        <h3>Windows, in your browser</h3>
+        <p>Adds a <code>rehedge</code> command that opens the app in your browser. Run this in PowerShell.</p>
+        <div class="command"><code>irm https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.ps1 <span>| iex</span></code><button type="button">Copy</button></div>
+      </li>
+      <li data-os="any">
+        <h3>Linux or Mac, in your browser</h3>
+        <p>The same <code>rehedge</code> command, for a quick try without installing an app.</p>
+        <div class="command"><code>curl -fsSL https://raw.githubusercontent.com/puneet-chandna/rehedge/main/scripts/install.sh <span>| sh</span></code><button type="button">Copy</button></div>
+      </li>
+    </ol>
+    <p class="muted">Or <a href="https://github.com/puneet-chandna/rehedge/releases">download a file</a>. The installers refuse anything that doesn’t match its published checksum, and you can <a href="https://github.com/puneet-chandna/rehedge/blob/main/scripts/install.sh">read the script</a> first.</p>
+  </section>
+
+  <footer class="plain maker">
+    <p class="signature">Built by <a href="https://github.com/puneet-chandna">Puneet Chandna</a></p>
+    <p>Rehedge began as a final-year project with Gunjana Sahoo at VIT Chennai.</p>
+    <p id="weight">This page has no framework and no libraries. View the source: it’s written to be read.</p>
+    <p class="muted">A research and learning tool, not financial advice.</p>
+  </footer>
+</main>
+<p id="status"><span>Example market, not live prices</span><span id="speed"></span></p>
+<div id="said" class="sr" role="status"></div>
+</body>
+</html>
