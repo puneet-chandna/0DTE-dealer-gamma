@@ -67,6 +67,7 @@ Get historical GEX data for a date range.
 | `start_date` | date   | Yes      | Start date (YYYY-MM-DD)                                |
 | `end_date`   | date   | Yes      | End date (YYYY-MM-DD)                                  |
 | `interval`   | string | No       | Data interval: `5m`, `15m`, `1h`, `1d` (default: `1h`) |
+| `strikes`    | bool   | No       | `false` leaves out gamma by strike, which is much faster (default: `true`) |
 | `symbol`     | string | No       | Ticker symbol (default: `SPX`)                         |
 | `provider`   | string | No       | Data provider, e.g., `yfinance`                        |
 

@@ -179,6 +179,7 @@ def test_current_gex_demo_replay_backfills_advanced_analytics_when_missing(monke
     assert response.status_code == 200
     data = response.json()
     assert data["metrics"]["is_replay_data"] == 1.0
+    assert bool(data["metrics"]["advanced_analytics_synthetic"]) is True
     assert data["advanced_analytics"]["charm_vanna"] is not None
     assert data["advanced_analytics"]["hawkes"] is not None
     assert data["advanced_analytics"]["smoothed_net_gex"] is not None
@@ -318,6 +319,7 @@ async def test_demo_websocket_replay_backfills_advanced_analytics_when_missing(m
 
     assert payload["is_demo"] is True
     assert payload["is_replay"] is True
+    assert bool(payload["metrics"]["advanced_analytics_synthetic"]) is True
     assert payload["advanced_analytics"]["charm_vanna"] is not None
     assert payload["advanced_analytics"]["hawkes"] is not None
 
@@ -619,3 +621,18 @@ def test_backtest_endpoints_reject_future_dates_against_current_new_york_market_
     detail = response.json()["detail"]
     assert "2026-03-27" in detail
     assert "new york market date" in detail.lower()
+
+
+@pytest.mark.parametrize("anchor_net_gex", [4.5e9, -8.1e9])
+def test_anchored_demo_day_still_moves_around_a_large_net_gex(anchor_net_gex):
+    """A large live reading should move the synthetic day, not flatten it."""
+    from app.core.demo_data import DemoDataService
+
+    trading_date = date(2026, 3, 27)
+    base = DemoDataService._get_session("SPX", trading_date).gex_data["net_gex"]
+    anchored = DemoDataService._get_anchored_session(
+        "SPX", trading_date, 6000.0, anchor_net_gex, None, None, None
+    ).gex_data["net_gex"]
+
+    assert anchored.mean() == pytest.approx(anchor_net_gex)
+    assert anchored.std() == pytest.approx(base.std())

@@ -336,6 +336,7 @@ async def get_current_gex(
             replay_payload["provider"] = active_provider
             replay_payload.setdefault("metrics", {})
             replay_payload["metrics"]["is_replay_data"] = 1.0
+            replay_payload["metrics"]["is_synthetic_data"] = False
             return replay_payload
         anchor_snapshot = await _get_demo_anchor_snapshot(
             symbol=symbol,
@@ -375,6 +376,7 @@ async def get_historical_gex(
     start_date: date = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: date = Query(..., description="End date (YYYY-MM-DD)"),
     interval: str = Query("1h", description="Data interval: 5s, 1m, 5m, 15m, 1h, 1d, 1wk"),
+    strikes: bool = Query(True, description="Include gamma by strike for each snapshot"),
     demo: bool = Query(False, description="Return deterministic demo data"),
 ) -> GEXHistorical:
     """Get historical GEX data for date range.
@@ -404,6 +406,7 @@ async def get_historical_gex(
             end_date=end_date,
             interval=interval,
             prefer_replay=demo,
+            include_strikes=strikes,
         )
         if persisted_snapshots:
             return GEXHistorical(

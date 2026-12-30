@@ -15,6 +15,7 @@ pandas==2.3.3
 numpy==2.2.6
 scipy==1.15.1
 pandas-datareader==0.10.0
+python-dateutil==2.9.0.post0  # 3.x dropped six, which pandas-datareader 0.10.0 imports without declaring
 pandas-ta==0.4.71b0
 py_vollib==1.0.1
 vectorbt==0.28.4

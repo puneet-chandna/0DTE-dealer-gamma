@@ -1,0 +1,67 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { PriceLadder, namedStrikes, strikesWithGamma, type PriceLadderProps } from './PriceLadder';
+
+vi.mock('@/hooks/useElementSize', () => ({ useElementSize: () => [{ current: null }, { width: 1400, height: 800, rem: 14 }] }));
+
+const chain = Array.from({ length: 81 }, (_, index) => ({ strike: 7000 + index * 10, gex: Math.abs(index - 40) > 20 ? 0 : (index % 2 ? -1e9 : 2e9) }));
+const props: PriceLadderProps = {
+  strikes: chain, spot: 7403.5, zeroGamma: 7391.25, range: 'near', onRangeChange: vi.fn(),
+  path: [{ minutes: 575, value: 7400 }, { minutes: 580, value: 7402 }, { minutes: 640, value: 7403.5 }],
+  netGex: [{ minutes: 640, value: 1.5e9 }],
+};
+const shownStrikes = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => Number(row.firstChild!.textContent));
+
+describe('PriceLadder', () => {
+  it('describes the chart in words and marks the exact price and level', () => {
+    render(<PriceLadder {...props} />);
+    expect(screen.getByRole('img', { name: /price 7403\.50, zero gamma 7391\.25/i })).toBeInTheDocument();
+    expect(screen.getByText('7,403.50')).toBeInTheDocument();
+    expect(screen.getByText('Zero gamma 7,391.25')).toBeInTheDocument();
+  });
+
+  it('leaves the level out when there is none', () => {
+    render(<PriceLadder {...props} zeroGamma={null} />);
+    expect(screen.queryByText(/^Zero gamma/)).not.toBeInTheDocument();
+  });
+
+  it('centres on spot, and the wide range stops where gamma does', () => {
+    const { rerender } = render(<PriceLadder {...props} />);
+    const near = shownStrikes();
+    expect(near.length).toBeLessThan(25);
+    expect(near).toContain(7400);
+    fireEvent.click(screen.getByRole('button', { name: 'All with gamma' }));
+    expect(props.onRangeChange).toHaveBeenCalledWith('all');
+    rerender(<PriceLadder {...props} range="all" />);
+    expect([Math.min(...shownStrikes()), Math.max(...shownStrikes())]).toEqual([7200, 7600]);
+  });
+
+  it('follows a new capture', () => {
+    const { rerender } = render(<PriceLadder {...props} />);
+    rerender(<PriceLadder {...props} strikes={chain.map((point) => ({ ...point, gex: -point.gex }))} />);
+    expect(within(screen.getByRole('table')).getByRole('row', { name: '7400 −$2.00B' })).toBeInTheDocument();
+  });
+
+  it('breaks the price line where nothing was recorded', () => {
+    const { container } = render(<PriceLadder {...props} />);
+    const lines = [...container.querySelectorAll('polyline')].map((line) => line.getAttribute('points')!.split(' ').length);
+    expect(lines).toEqual([2]);
+  });
+
+  it('shows the reason instead of an empty plot', () => {
+    render(<PriceLadder {...props} strikes={[]} empty={<p>No market data right now</p>} />);
+    expect(screen.getByText('No market data right now')).toBeInTheDocument();
+  });
+});
+
+describe('strike labels', () => {
+  it('never lets two labels touch and always names the largest strike', () => {
+    const strikes = [{ strike: 1, gex: 1 }, { strike: 2, gex: 9 }, { strike: 3, gex: -5 }, { strike: 9, gex: 0 }];
+    expect([...namedStrikes(strikes, (price) => price * 10, 15)].sort()).toEqual([2, 9]);
+  });
+
+  it('keeps the whole chain when almost no strike has gamma', () => {
+    const quiet = chain.map((point, index) => ({ ...point, gex: index === 40 ? 1e9 : 0 }));
+    expect(strikesWithGamma(quiet)).toHaveLength(81);
+  });
+});

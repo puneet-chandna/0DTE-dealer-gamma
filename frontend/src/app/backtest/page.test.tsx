@@ -43,18 +43,6 @@ const { mockUseUIStore, mockUseVectorbtBacktest } = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock('@/components/ui/NavBar', () => ({
-  NavBar: () => <div>NavBar</div>,
-}));
-
-vi.mock('@/components/ui', () => ({
-  Card: ({ children }: { children: ReactNode }) => <section>{children}</section>,
-  CardHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CardContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CardTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  PageShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
-}));
-
 vi.mock('@/components/charts', () => ({
   ChartErrorBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
   EquityCurveChart: () => <div>Equity Curve Chart</div>,
@@ -72,9 +60,9 @@ vi.mock('@/stores/uiStore', () => ({
 describe('BacktestPage reviewer demo validation', () => {
   it('defaults to today and blocks invalid allocation before submitting', () => {
     render(<BacktestPage />);
-    expect(screen.getByLabelText(/start date/i)).toHaveValue('2026-03-30');
-    expect(screen.getByLabelText(/end date/i)).toHaveValue('2026-03-30');
-    fireEvent.change(screen.getByLabelText(/allocation/i), { target: { value: '101' } });
+    expect(screen.getByLabelText('From')).toHaveValue('2026-03-30');
+    expect(screen.getByLabelText('To')).toHaveValue('2026-03-30');
+    fireEvent.change(screen.getByLabelText(/cash per trade/i), { target: { value: '101' } });
     fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
     expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(null, false);
   });
@@ -90,17 +78,57 @@ describe('BacktestPage reviewer demo validation', () => {
       },
     }, isLoading: false, isFetching: false, error: null });
     render(<BacktestPage />);
+    fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
     expect(screen.getByText(/SPY.*SPX proxy/)).toBeInTheDocument();
     expect(screen.getByText(/120 captured observations/)).toBeInTheDocument();
     expect(screen.getByText(/source quote freshness is unknown/i)).toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(2);
-    expect(screen.getByText(/7 closed.*1 open/)).toBeInTheDocument();
+    expect(screen.getByText('Trades closed, open').parentElement).toHaveTextContent('7, 1');
+  });
+
+  it('marks edited controls as a draft while keeping results tied to the submitted run', () => {
+    render(<BacktestPage />);
+    fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
+    fireEvent.change(screen.getByLabelText(/starting cash/i), { target: { value: '200000' } });
+    expect(screen.getByText(/settings changed since this run/i)).toBeInTheDocument();
+    expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ initial_cash: 100000 }), true);
+    expect(screen.getByText('Equity Curve Chart')).toBeInTheDocument();
+  });
+
+  it('does not present zero closed-trade statistics as measured returns', () => {
+    mockUseVectorbtBacktest.mockReturnValue({ data: { ...sampleResult, closed_trades: 0, open_trades: 1 }, isLoading: false, isFetching: false, error: null });
+    render(<BacktestPage />);
+    fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
+    expect(screen.getByText(/no trade closed, so there are no trade statistics/i)).toBeInTheDocument();
+    for (const label of ['Win rate', 'Best trade', 'Worst trade', 'Average hold']) {
+      expect(screen.getByText(label).parentElement).toHaveTextContent('—');
+    }
+  });
+
+  it('always shows the deepest fall as a loss, whichever sign it arrives with', () => {
+    for (const max_drawdown of [0.05, -0.05]) {
+      mockUseVectorbtBacktest.mockReturnValue({ data: { ...sampleResult, max_drawdown }, isLoading: false, isFetching: false, error: null });
+      const { unmount } = render(<BacktestPage />);
+      fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
+      expect(screen.getByText('−5.00%')).toHaveStyle({ color: 'var(--loss)' });
+      unmount();
+    }
+  });
+
+  it('says why nothing was bought and reruns with levels that net GEX did reach', () => {
+    mockUseVectorbtBacktest.mockReturnValue({ data: { ...sampleResult, total_trades: 0, closed_trades: 0, open_trades: 0, net_gex_low: 0, net_gex_high: 4e9 }, isLoading: false, isFetching: false, error: null });
+    render(<BacktestPage />);
+    fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
+    expect(screen.getByText(/stayed between \$0 and \+\$4\.00B, so it never fell below −\$1\.00B/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Run again with +$1.00B and +$3.00B' }));
+    expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ entry_threshold: 1e9, exit_threshold: 3e9 }), true);
+    expect(screen.getByLabelText('Buy below ($B)')).toHaveValue(1);
   });
 
   it('submits fees and execution delay with the frozen run parameters', () => {
     render(<BacktestPage />);
-    fireEvent.change(screen.getByLabelText(/fee per side/i), { target: { value: '0.25' } });
-    fireEvent.change(screen.getByLabelText(/execution delay/i), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Fee (%)'), { target: { value: '0.25' } });
+    fireEvent.change(screen.getByLabelText(/bars before a fill/i), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
     expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(expect.objectContaining({
       fees: 0.0025, execution_delay_bars: 3,
@@ -138,17 +166,17 @@ describe('BacktestPage reviewer demo validation', () => {
   it('shows an inline warning for future dates and re-enables the run once the range is valid again', () => {
     render(<BacktestPage />);
 
-    const endDateInput = screen.getByLabelText(/end date/i);
+    const endDateInput = screen.getByLabelText('To');
     const runButton = screen.getByRole('button', { name: /run backtest/i });
 
     fireEvent.change(endDateInput, { target: { value: '2026-03-31' } });
 
-    expect(screen.getByText(/future dates aren't available/i)).toBeInTheDocument();
+    expect(screen.getByText(/that date is in the future/i)).toBeInTheDocument();
     expect(runButton).toBeDisabled();
 
     fireEvent.change(endDateInput, { target: { value: '2026-03-30' } });
 
-    expect(screen.queryByText(/future dates aren't available/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/that date is in the future/i)).not.toBeInTheDocument();
     expect(runButton).not.toBeDisabled();
   });
 
@@ -157,19 +185,25 @@ describe('BacktestPage reviewer demo validation', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
 
-    expect(screen.getByText('Equity Curve')).toBeInTheDocument();
     expect(screen.getByText('Equity Curve Chart')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/end date/i), {
+    fireEvent.change(screen.getByLabelText('To'), {
       target: { value: '2026-03-31' },
     });
 
-    expect(screen.getByText(/future dates aren't available/i)).toBeInTheDocument();
+    expect(screen.getByText(/that date is in the future/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/configure parameters and run a backtest/i)
+      screen.getByText(/nothing has been run yet/i)
     ).toBeInTheDocument();
-    expect(screen.queryByText('Equity Curve')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Run statistics' })).not.toBeInTheDocument();
     expect(screen.queryByText('Equity Curve Chart')).not.toBeInTheDocument();
+  });
+
+  it('defaults weekend demo runs to the backend’s latest eligible weekday', () => {
+    vi.setSystemTime(new Date('2026-10-18T16:00:00Z'));
+    mockUseUIStore.mockReturnValue({ demoModeEnabled: true, selectedProvider: 'yfinance', availableProviders: [] });
+    render(<BacktestPage />);
+    expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ start_date: '2026-10-16', end_date: '2026-10-16' }), true);
   });
 
   it('uses the current New York date for demo auto-submit', () => {
@@ -182,7 +216,7 @@ describe('BacktestPage reviewer demo validation', () => {
 
     render(<BacktestPage />);
 
-    expect(screen.queryByText(/future dates aren't available/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/that date is in the future/i)).not.toBeInTheDocument();
     expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(expect.objectContaining({start_date: '2024-12-30', end_date: '2024-12-30'}), true);
   });
 });

@@ -1,240 +1,76 @@
-/**
- * Analytics Page — IV Surface, Skew, and Technical Indicators.
- *
- * Layout:
- * ┌─────────────────────────────────────────────────────────────┐
- * │  NavBar                                                      │
- * ├──────────────────────┬──────────────────────────────────────┤
- * │  IV Smile Chart      │  IV Skew Chart                       │
- * ├──────────────────────┴──────────────────────────────────────┤
- * │  Technical Indicators (Price + BBANDS + ATR + RSI)           │
- * └─────────────────────────────────────────────────────────────┘
- */
-
 'use client';
 
-import { useState } from 'react';
-import { NavBar } from '@/components/ui/NavBar';
-import { Card, CardHeader, CardContent, CardTitle, PageShell } from '@/components/ui';
-import { ChartErrorBoundary, IVSurfaceChart, IVSkewChart, TechnicalOverlayChart } from '@/components/charts';
-import { useIVSurface, useTechnicalIndicators, useRiskFreeRate } from '@/hooks/useAnalyticsData';
-import { cn } from '@/lib/utils';
+import { useState, type ReactNode } from 'react';
+import { ChartErrorBoundary, IVSkewChart, IVSurfaceChart, TechnicalOverlayChart } from '@/components/charts';
+import { DataContext } from '@/components/ui/DataContext';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { useIVSurface, useRiskFreeRate, useTechnicalIndicators } from '@/hooks/useAnalyticsData';
 import { useUIStore } from '@/stores/uiStore';
 import { PROVIDER_FEATURES } from '@/types';
 
 const SYMBOLS = ['SPY', 'QQQ', 'IWM'] as const;
 const PERIODS = ['5d', '1mo', '3mo', '6mo', '1y'] as const;
 const INTERVALS = ['1h', '1d', '1wk'] as const;
+const BAND_BARS = 20;
+
+function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: readonly T[]; value: T; onChange: (value: T) => void }) {
+  return <div role="group" aria-label={label} className="seg">
+    {options.map((option) => <button type="button" key={option} aria-pressed={value === option} onClick={() => onChange(option)}>{option}</button>)}
+  </div>;
+}
+
+const Fill = ({ children }: { children: ReactNode }) => <div className="chart-fill"><div className="inner">{children}</div></div>;
 
 export default function AnalyticsPage() {
-  const [symbol, setSymbol] = useState<string>('SPY');
-  const [period, setPeriod] = useState<string>('1mo');
-  const [interval, setInterval] = useState<string>('1d');
-  const { selectedProvider, availableProviders = [] } = useUIStore();
-  const selectedProviderInfo = availableProviders.find(
-    (provider) => provider.name === selectedProvider
-  );
-  const providerFeatures =
-    PROVIDER_FEATURES[selectedProvider as keyof typeof PROVIDER_FEATURES] ??
-    PROVIDER_FEATURES.yfinance;
-  const providerDisplayName =
-    selectedProviderInfo?.display_name ??
-    providerFeatures.displayName ??
-    selectedProvider;
+  const [symbol, setSymbol] = useState<(typeof SYMBOLS)[number]>('SPY');
+  // Three months of daily bars, because Bollinger bands need 20 before they start.
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]>('3mo');
+  const [interval, setInterval] = useState<(typeof INTERVALS)[number]>('1d');
+  const { selectedProvider } = useUIStore();
+  const features = PROVIDER_FEATURES[selectedProvider as keyof typeof PROVIDER_FEATURES] ?? PROVIDER_FEATURES.yfinance;
+  const iv = useIVSurface(symbol, features.supportsIvSurface);
+  const history = useTechnicalIndicators(symbol, period, interval, 'ATR,RSI,BBANDS');
+  const { data: rate } = useRiskFreeRate();
+  // After a failed refresh the old numbers are not shown as if they were current.
+  const smile = iv.error ? undefined : iv.data;
+  const prices = history.error ? undefined : history.data;
 
-  const { data: ivData, isLoading: ivLoading, error: ivError } = useIVSurface(
-    symbol,
-    providerFeatures.supportsIvSurface
-  );
-  const { data: techData, isLoading: techLoading, error: techError } = useTechnicalIndicators(
-    symbol,
-    period,
-    interval,
-    'ATR,RSI,BBANDS'
-  );
-  const { data: rateData } = useRiskFreeRate();
+  const ivPane = (title: string, chart: ReactNode) => <Fill><ChartErrorBoundary chartName={title}>
+    {!features.supportsIvSurface ? <EmptyState title={`${features.displayName} has no volatility data`} reason="Choose another provider at the top." />
+      : iv.error ? <EmptyState title="Implied volatility is unavailable" reason={iv.error.message} onRetry={() => void iv.refetch()} />
+      : iv.isLoading ? <EmptyState title="Loading option prices" /> : chart}
+  </ChartErrorBoundary></Fill>;
 
-  return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-50">
-      <NavBar />
-
-      <PageShell variant="standard">
-        {/* Page Header */}
-        <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
-            <p className="mt-1 text-sm text-zinc-400">
-              IV surface, skew analysis, and technical overlays
-            </p>
-            <p className="mt-2 text-xs uppercase tracking-[0.18em] text-zinc-500">
-              Provider: {providerDisplayName}
-            </p>
-          </div>
-
-          {/* Symbol Selector */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <span className="text-xs text-zinc-500">Symbol</span>
-            <div className="flex flex-wrap gap-1">
-              {SYMBOLS.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setSymbol(s)}
-                  className={cn(
-                    'rounded-lg px-3 py-1.5 text-xs font-medium transition-all',
-                    symbol === s
-                      ? 'bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/25'
-                      : 'bg-zinc-800/60 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
-                  )}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-
-            {/* Risk-free rate badge */}
-            {rateData && (
-              <div className={cn(
-                'flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs sm:ml-2',
-                rateData.is_fallback
-                  ? 'bg-amber-500/10 text-amber-400 ring-1 ring-amber-500/20'
-                  : 'bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/20'
-              )}>
-                <span className="font-mono">{rateData.rate_pct.toFixed(2)}%</span>
-                <span className="text-zinc-500">r</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* IV Surface + Skew Row */}
-            <div className="mb-6 grid gap-6 xl:grid-cols-2">
-              {/* IV Smile */}
-              <Card>
-                <CardHeader>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <CardTitle>IV Smile</CardTitle>
-                    {ivData && (
-                      <span className="text-xs text-zinc-500">
-                        {ivData.count} strikes • {symbol} @ {ivData.spot_price?.toLocaleString()}
-                      </span>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <ChartErrorBoundary chartName="IV Surface">
-                    {ivError ? (
-                      <div className="flex h-[300px] items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50">
-                        <p className="text-sm text-rose-400">Failed to load IV data</p>
-                      </div>
-                    ) : (
-                      <IVSurfaceChart
-                        data={ivData?.surface ?? []}
-                        spotPrice={ivData?.spot_price ?? 0}
-                        isLoading={ivLoading}
-                        height={300}
-                      />
-                    )}
-                  </ChartErrorBoundary>
-                </CardContent>
-              </Card>
-
-              {/* IV Skew */}
-              <Card>
-                <CardHeader>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <CardTitle>IV Skew</CardTitle>
-                    <span className="text-xs text-zinc-500">Put IV − Call IV</span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <ChartErrorBoundary chartName="IV Skew">
-                    {ivError ? (
-                      <div className="flex h-[300px] items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50">
-                        <p className="text-sm text-rose-400">Failed to load skew data</p>
-                      </div>
-                    ) : (
-                      <IVSkewChart
-                        data={ivData?.skew ?? []}
-                        isLoading={ivLoading}
-                        height={300}
-                      />
-                    )}
-                  </ChartErrorBoundary>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Technical Indicators Section */}
-            <Card>
-              <CardHeader>
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <CardTitle>Technical Indicators</CardTitle>
-                  <div className="flex flex-wrap items-center gap-3">
-                    {/* Period selector */}
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="mr-1 text-xs text-zinc-500">Period</span>
-                      {PERIODS.map((p) => (
-                        <button
-                          key={p}
-                          onClick={() => setPeriod(p)}
-                          className={cn(
-                            'rounded px-2 py-1 text-xs font-medium transition-all',
-                            period === p
-                              ? 'bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/25'
-                              : 'bg-zinc-800/60 text-zinc-400 hover:bg-zinc-800'
-                          )}
-                        >
-                          {p}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Interval selector */}
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="mr-1 text-xs text-zinc-500">Int</span>
-                      {INTERVALS.map((i) => (
-                        <button
-                          key={i}
-                          onClick={() => setInterval(i)}
-                          className={cn(
-                            'rounded px-2 py-1 text-xs font-medium transition-all',
-                            interval === i
-                              ? 'bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/25'
-                              : 'bg-zinc-800/60 text-zinc-400 hover:bg-zinc-800'
-                          )}
-                        >
-                          {i}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <ChartErrorBoundary chartName="Technical Indicators">
-                  {techError ? (
-                    <div className="flex h-[400px] items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50">
-                      <p className="text-sm text-rose-400">Failed to load indicator data</p>
-                    </div>
-                  ) : (
-                    <TechnicalOverlayChart
-                      data={techData?.data ?? []}
-                      indicators={techData?.indicators ?? ['ATR', 'RSI', 'BBANDS']}
-                      isLoading={techLoading}
-                      height={350}
-                    />
-                  )}
-                </ChartErrorBoundary>
-              </CardContent>
-            </Card>
-
-        {/* Footer */}
-        <div className="mt-8 text-center">
-          <p className="text-xs text-zinc-600">
-            IV computed via py_vollib • Technical indicators via pandas-ta • Risk-free rate: {rateData?.source ?? 'loading...'}
-          </p>
-        </div>
-      </PageShell>
+  return <>
+    <div className="page-bar">
+      <h1>Analytics</h1>
+      <Choice label="Symbol" options={SYMBOLS} value={symbol} onChange={setSymbol} />
+      {smile && <DataContext provenance={smile.provenance} />}
+      {rate && <span className="muted end">Risk-free rate {rate.rate_pct.toFixed(2)}%, {rate.is_fallback ? 'a default, because FRED did not answer' : `from ${rate.source}`}</span>}
     </div>
-  );
+    <div className="panes analytics">
+      <section className="pane">
+        <div className="pane-head"><h2>Volatility smile</h2><span className="legend"><i className="diamond" style={{ background: 'var(--neg)' }} />Puts below spot</span><span className="legend"><i style={{ background: 'var(--pos)' }} />Calls above</span>
+          {smile && smile.count > 0 && <span className="muted end">{smile.count} contracts, {symbol} at {smile.spot_price.toFixed(2)}</span>}</div>
+        {ivPane('The smile', <IVSurfaceChart data={smile?.surface ?? []} />)}
+      </section>
+      <section className="pane">
+        <div className="pane-head"><h2>Price of a fall against a rise</h2><span className="muted">Put minus call volatility at the same distance, in points</span></div>
+        {ivPane('The skew', <IVSkewChart data={smile?.surface ?? []} />)}
+      </section>
+      <section className="pane wide">
+        <div className="pane-head"><h2>{symbol} price history</h2>
+          <Choice label="Period" options={PERIODS} value={period} onChange={setPeriod} />
+          <Choice label="Bar" options={INTERVALS} value={interval} onChange={setInterval} />
+          {prices && <div className="end"><DataContext provenance={prices.provenance} /></div>}
+        </div>
+        {prices && prices.count > 0 && prices.count < BAND_BARS && <p className="notice small">Only {prices.count} bars here. Bollinger bands need {BAND_BARS}, so choose a longer period or a shorter bar.</p>}
+        <Fill><ChartErrorBoundary chartName="The price history">
+          {history.error ? <EmptyState title={`No ${symbol} history for ${period} of ${interval} bars`} reason={history.error.message} onRetry={() => void history.refetch()} />
+            : history.isLoading ? <EmptyState title="Loading price history" />
+            : <TechnicalOverlayChart data={prices?.data ?? []} indicators={prices?.indicators ?? ['ATR', 'RSI', 'BBANDS']} />}
+        </ChartErrorBoundary></Fill>
+      </section>
+    </div>
+  </>;
 }

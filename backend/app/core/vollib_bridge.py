@@ -190,11 +190,25 @@ class VolLibBridge:
                     "type": option_type,
                     "iv": iv,
                     "mid_price": mid_price,
-                    "moneyness": strike / spot_price,
+                    "moneyness": (strike - spot_price) / spot_price,
                 }
             )
 
         return pd.DataFrame(results)
+
+    @staticmethod
+    def surface_from_chain(options_df: pd.DataFrame, spot_price: float) -> pd.DataFrame:
+        """IV surface from volatilities the chain already carries, for contracts with a buyer."""
+        priced = options_df[(options_df["bid"] > 0) & options_df["implied_vol"].notna()]
+        return pd.DataFrame(
+            {
+                "strike": priced["strike"].astype(float),
+                "type": priced["type"],
+                "iv": priced["implied_vol"].astype(float),
+                "mid_price": priced["mid"].astype(float),
+                "moneyness": (priced["strike"] - spot_price) / spot_price,
+            }
+        )
 
     @staticmethod
     def calculate_iv_skew(iv_surface_df: pd.DataFrame) -> pd.DataFrame:

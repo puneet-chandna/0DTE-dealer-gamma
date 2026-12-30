@@ -1,139 +1,45 @@
-/**
- * IVSurfaceChart — IV smile scatter plot (calls vs puts).
- *
- * X-axis: moneyness (strike/spot), Y-axis: implied volatility.
- * Calls in rose, puts in emerald.
- */
-
 'use client';
 
 import { memo, useMemo } from 'react';
-import {
-  ScatterChart,
-  Scatter,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from 'recharts';
+import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { useRem } from '@/hooks/useRem';
+import { smile } from '@/lib/smile';
 import type { IVSurfacePoint } from '@/types';
+import { axisTitle, grid, tick, tooltip } from './theme';
 
-interface IVSurfaceChartProps {
-  data: IVSurfacePoint[];
-  spotPrice?: number;
-  height?: number;
-  isLoading?: boolean;
+/** Round, evenly spaced ticks that always include spot (zero), plus the decimals they need. */
+export function moneynessTicks(low: number, high: number): { ticks: number[]; decimals: number } {
+  const rough = Math.max(Math.abs(low), high, Number.EPSILON) / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const unit = rough / magnitude;
+  const step = (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * magnitude;
+  const first = Math.ceil(low / step);
+  const last = Math.floor(high / step);
+  return {
+    ticks: Array.from({ length: last - first + 1 }, (_, index) => (first + index) * step),
+    // Ticks 0.2% apart must not all be written as "0%".
+    decimals: Math.min(3, Math.max(0, -Math.floor(Math.log10(step * 100) + 1e-9))),
+  };
 }
 
-function IVSurfaceChartComponent({
-  data,
-  height = 300,
-  isLoading = false,
-}: IVSurfaceChartProps) {
-  const callData = useMemo(
-    () => data.filter((d) => d.type === 'call').map((d) => ({
-      moneyness: d.moneyness,
-      iv: d.iv * 100,
-      strike: d.strike,
-      midPrice: d.mid_price,
-    })),
-    [data]
-  );
-
-  const putData = useMemo(
-    () => data.filter((d) => d.type === 'put').map((d) => ({
-      moneyness: d.moneyness,
-      iv: d.iv * 100,
-      strike: d.strike,
-      midPrice: d.mid_price,
-    })),
-    [data]
-  );
-
-  if (isLoading) {
-    return (
-      <div
-        className="flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50"
-        style={{ height }}
-      >
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-600 border-t-violet-400" />
-      </div>
-    );
-  }
-
-  if (data.length === 0) {
-    return (
-      <div
-        className="flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/50"
-        style={{ height }}
-      >
-        <p className="text-sm text-zinc-500">No IV data available</p>
-      </div>
-    );
-  }
-
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <ScatterChart margin={{ top: 10, right: 20, bottom: 20, left: 10 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-        <XAxis
-          dataKey="moneyness"
-          type="number"
-          name="Moneyness"
-          domain={['auto', 'auto']}
-          tick={{ fill: '#71717a', fontSize: 11 }}
-          label={{ value: 'Moneyness (K/S)', position: 'bottom', fill: '#52525b', fontSize: 11 }}
-        />
-        <YAxis
-          dataKey="iv"
-          type="number"
-          name="IV"
-          tick={{ fill: '#71717a', fontSize: 11 }}
-          label={{ value: 'IV (%)', angle: -90, position: 'insideLeft', fill: '#52525b', fontSize: 11 }}
-        />
-        <Tooltip
-          cursor={{ strokeDasharray: '3 3', stroke: '#52525b' }}
-          contentStyle={{
-            backgroundColor: '#18181b',
-            border: '1px solid #3f3f46',
-            borderRadius: '8px',
-            fontSize: '12px',
-          }}
-          formatter={(value, name) => {
-            const v = typeof value === 'number' ? value : 0;
-            if (name === 'iv') return [`${v.toFixed(2)}%`, 'IV'];
-            if (name === 'moneyness') return [v.toFixed(4), 'Moneyness'];
-            return [v, name ?? ''];
-          }}
-        />
-        <ReferenceLine
-          x={1.0}
-          stroke="#8b5cf6"
-          strokeDasharray="5 5"
-          strokeWidth={1}
-          label={{ value: 'ATM', fill: '#8b5cf6', fontSize: 10, position: 'top' }}
-        />
-        <Scatter
-          name="Calls"
-          data={callData}
-          fill="#f43f5e"
-          fillOpacity={0.7}
-          shape="circle"
-          r={4}
-        />
-        <Scatter
-          name="Puts"
-          data={putData}
-          fill="#10b981"
-          fillOpacity={0.7}
-          shape="diamond"
-          r={4}
-        />
-      </ScatterChart>
-    </ResponsiveContainer>
-  );
+/** Implied volatility against distance from spot: puts below it, calls above it. */
+function IVSurfaceChartComponent({ data }: { data: IVSurfacePoint[] }) {
+  const rem = useRem();
+  const { puts, calls } = useMemo(() => smile(data), [data]);
+  if (!puts.length && !calls.length) return <div className="empty">No option prices were usable for implied volatility.</div>;
+  const { ticks, decimals } = moneynessTicks(Math.min(0, ...puts.map((point) => point.moneyness)), Math.max(0, ...calls.map((point) => point.moneyness)));
+  return <ResponsiveContainer width="100%" height="100%">
+    <ScatterChart margin={{ top: rem, right: rem * 1.5, bottom: rem * 1.4, left: 0 }}>
+      <CartesianGrid {...grid} />
+      <XAxis dataKey="moneyness" type="number" name="Distance from spot" ticks={ticks} domain={[(low: number) => Math.min(0, low), (high: number) => Math.max(0, high)]}
+        tick={tick} tickLine={false} axisLine={{ stroke: 'var(--line)' }} tickFormatter={(value: number) => `${(value * 100).toFixed(decimals)}%`} label={{ ...axisTitle('Strike, distance from spot'), position: 'bottom', offset: 0 }} />
+      <YAxis dataKey="iv" type="number" name="IV" width={rem * 4} tick={tick} tickLine={false} axisLine={false} tickFormatter={(value: number) => `${value.toFixed(0)}%`} />
+      <Tooltip {...tooltip} formatter={(value, name) => name === 'IV' ? [`${Number(value).toFixed(2)}%`, 'IV'] : [`${(Number(value) * 100).toFixed(2)}%`, 'From spot']} />
+      <ReferenceLine x={0} stroke="var(--spot)" label={{ value: 'Spot', fill: 'var(--spot)', fontSize: '0.93rem', position: 'insideTopLeft' }} />
+      <Scatter isAnimationActive={false} name="Calls" data={calls} line={{ stroke: 'var(--pos)' }} fill="var(--pos)" shape="circle" />
+      <Scatter isAnimationActive={false} name="Puts" data={puts} line={{ stroke: 'var(--neg)' }} fill="var(--neg)" shape="diamond" />
+    </ScatterChart>
+  </ResponsiveContainer>;
 }
 
 export const IVSurfaceChart = memo(IVSurfaceChartComponent);

@@ -1,27 +1,17 @@
 import type { ReactNode } from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import AnalyticsPage from './page';
 import type { DataProviderInfo } from '@/types';
 
-const { mockUseUIStore } = vi.hoisted(() => ({
+const { mockUseUIStore, mockIV } = vi.hoisted(() => ({
+  mockIV: { data: { spot_price: 5000, count: 0, surface: [], skew: [], provenance: { provider: 'tradier', actual_instrument: 'SPY', requested_symbol: 'SPY', is_proxy: false, data_kind: 'captured', sample_count: 0, quality_limitations: [], calculation_versions: [] } }, error: null as Error | null, isLoading: false, refetch: vi.fn() },
   mockUseUIStore: vi.fn(() => ({
     selectedProvider: 'tradier',
     availableProviders: [] as DataProviderInfo[],
+    toggleDemoMode: vi.fn(),
   })),
-}));
-
-vi.mock('@/components/ui/NavBar', () => ({
-  NavBar: () => <div>NavBar</div>,
-}));
-
-vi.mock('@/components/ui', () => ({
-  Card: ({ children }: { children: ReactNode }) => <section>{children}</section>,
-  CardHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CardContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CardTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  PageShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 
 vi.mock('@/components/charts', () => ({
@@ -32,11 +22,7 @@ vi.mock('@/components/charts', () => ({
 }));
 
 vi.mock('@/hooks/useAnalyticsData', () => ({
-  useIVSurface: () => ({
-    data: { spot_price: 5000, count: 0, surface: [], skew: [] },
-    isLoading: false,
-    error: null,
-  }),
+  useIVSurface: () => mockIV,
   useTechnicalIndicators: vi.fn(() => ({
     data: { data: [], indicators: ['ATR', 'RSI', 'BBANDS'] },
     isLoading: false,
@@ -52,6 +38,24 @@ vi.mock('@/stores/uiStore', () => ({
 }));
 
 describe('AnalyticsPage provider gating', () => {
+  beforeEach(() => { mockIV.error = null; });
+  it('exposes symbol, period and interval selection to assistive technology', () => {
+    render(<AnalyticsPage />);
+    for (const name of ['SPY', '3mo', '1d']) expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+  });
+  it('hides the cached spot and successful source context after an IV refetch fails', () => {
+    mockIV.data.count = 10;
+    const { unmount } = render(<AnalyticsPage />);
+    expect(screen.getByText(/at 5000/)).toBeInTheDocument();
+    expect(screen.getByText('Source: Tradier')).toBeInTheDocument();
+    unmount();
+    mockIV.error = new Error('Provider refused refresh');
+    render(<AnalyticsPage />);
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Implied volatility is unavailable');
+    expect(screen.queryByText(/at 5000/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Source: Tradier')).not.toBeInTheDocument();
+    mockIV.data.count = 0;
+  });
   it('renders the technical indicators chart for Tradier', () => {
     render(<AnalyticsPage />);
 
@@ -64,6 +68,7 @@ describe('AnalyticsPage provider gating', () => {
   it('falls back safely when the persisted provider is unknown', () => {
     mockUseUIStore.mockReturnValue({
       selectedProvider: 'legacy-provider',
+      toggleDemoMode: vi.fn(),
       availableProviders: [
         {
           name: 'yfinance',
@@ -81,6 +86,6 @@ describe('AnalyticsPage provider gating', () => {
 
     render(<AnalyticsPage />);
 
-    expect(screen.getByText(/provider: yahoo finance/i)).toBeInTheDocument();
+    expect(screen.getByText('IV Surface Chart')).toBeInTheDocument();
   });
 });
