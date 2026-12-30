@@ -2,6 +2,8 @@
 
 import threading
 from datetime import date
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pandas as pd
 import pytest
@@ -9,6 +11,8 @@ from yfinance.exceptions import YFPricesMissingError
 
 from app.core.base_provider import SymbolNotFoundError
 from app.core.yfinance_provider import YFinanceClient
+
+LISTED = {"optionChain": {"result": [{"expirationDates": [1798588800], "quote": {"a": 1}}]}}
 
 
 class TestYFinanceClient:
@@ -91,6 +95,32 @@ class TestYFinanceClient:
         monkeypatch.setattr("app.core.yfinance_provider.yf.Ticker", Ticker)
         with pytest.raises(ValueError, match="no network"):
             await client.get_options_chain_snapshot("SPY")
+
+    @pytest.mark.parametrize(
+        ("listing", "chain", "expected"),
+        [
+            ({"error": "Invalid Crumb"}, None, "failed"),
+            ({"optionChain": {"result": [{"expirationDates": [], "quote": {"a": 1}}]}}, None, "empty"),
+            (LISTED, {"error": "Invalid Crumb"}, "failed"),
+            (LISTED, {"optionChain": {"result": [{**LISTED["optionChain"]["result"][0], "options": []}]}},
+             "empty"),
+        ],
+        ids=["listing refused", "no options", "chain refused", "empty expiration"],
+    )
+    async def test_a_refused_request_is_told_from_an_empty_answer(
+        self, client, monkeypatch, listing, chain, expected
+    ):
+        """yfinance turns both into the same empty result."""
+        monkeypatch.setattr(
+            "yfinance.data.YfData.get",
+            lambda _, url, **__: SimpleNamespace(json=lambda: chain if "date=" in url else listing),
+        )
+        client.get_spot_price = AsyncMock(return_value=600.0)
+        if expected == "empty":
+            assert (await client.get_options_chain_snapshot("SPY")).empty
+        else:
+            with pytest.raises(ValueError, match="did not send the options"):
+                await client.get_options_chain_snapshot("SPY")
 
     async def test_price_is_read_in_a_worker_thread(self, client, monkeypatch):
         """Yahoo's price object downloads when it is read, which would freeze every other request."""
