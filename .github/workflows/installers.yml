@@ -18,7 +18,6 @@ concurrency:
 
 env:
   OLDER: 0.9.1
-  SCRIPTS: http://127.0.0.1:8733 # Served from here, so the commands are the ones people type.
 
 jobs:
   looks:
@@ -57,7 +56,10 @@ jobs:
         run: dnf install -y -q python3 gawk git
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - run: python3 -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
+      - name: Serve the scripts, so the commands are the ones people type
+        run: |
+          python3 -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8733/install.sh
       - name: Install an older version
         run: REHEDGE_VERSION=$OLDER python3 scripts/test_installers.py record install.cast install $LOOK -- sh -c "$INSTALLER"
       - name: Update it
@@ -83,7 +85,7 @@ jobs:
           # Without a terminal, and with nothing new to install.
           sh -c "$INSTALLER" | tee again.txt
           grep "already installed" again.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "${{ matrix.name }}", path: "*.cast", retention-days: 14 }
 
@@ -103,11 +105,17 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - run: pip install --quiet pywinpty
-      - run: python -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
+      - name: Serve the scripts, so the commands are the ones people type
+        run: |
+          python -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8733/install.sh
       - name: Install an older version
         run: REHEDGE_VERSION=$OLDER python scripts/test_installers.py record install.cast install SIZE=30x120 -- ${{ matrix.shell }} -NoLogo -NoProfile -Command "$INSTALLER"
       - name: Update it from Command Prompt
-        run: python scripts/test_installers.py record update.cast update SIZE=30x120 -- cmd.exe /c "${{ matrix.shell }} -c \"$INSTALLER\""
+        timeout-minutes: 5
+        run: |
+          echo "@${{ matrix.shell }} -c \"$INSTALLER\"" > update.cmd
+          python scripts/test_installers.py record update.cast update SIZE=30x120 -- cmd.exe /c update.cmd
       - name: See what is there
         run: |
           set -euo pipefail
@@ -119,7 +127,7 @@ jobs:
           grep "already installed" again.txt
       - name: Say what went wrong and leave the window open
         run: |
-          code=0; REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -Command "$INSTALLER" | tee error.txt || true
+          REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -Command "$INSTALLER" | tee error.txt || true
           grep "Error: Version 9.9.9 has no installable files" error.txt
           REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -Command "$INSTALLER" > /dev/null && exit 1
           printf "'still ' + 'here'\nexit\n" | REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -NoExit -Command "$INSTALLER" | tee error.txt
@@ -134,6 +142,6 @@ jobs:
         run: |
           curl -fsSL http://127.0.0.1:8733/install.sh | REHEDGE_SCRIPT=http://127.0.0.1:8733/install.ps1 sh | tee bash.txt
           grep "already installed" bash.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "windows-${{ matrix.shell }}", path: "*.cast", retention-days: 14 }
