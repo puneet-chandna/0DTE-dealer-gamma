@@ -36,12 +36,7 @@ curl -fsSL https://rehedge.in/install.sh | sh
 ```
 
 ```powershell
-# Windows, in PowerShell
-irm https://rehedge.in/install.ps1 | iex
-```
-
-```bat
-:: Windows, in Command Prompt
+# Windows, in PowerShell or Command Prompt
 powershell -c "irm https://rehedge.in/install.ps1 | iex"
 ```
 

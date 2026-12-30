@@ -132,9 +132,9 @@ jobs:
           REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -Command "$INSTALLER" > /dev/null && exit 1
           printf "'still ' + 'here'\nexit\n" | REHEDGE_VERSION=9.9.9 ${{ matrix.shell }} -NoProfile -NoExit -Command "$INSTALLER" | tee error.txt
           grep "^still here" error.txt
-      - name: Plain lines where PowerShell is locked down
+      - name: Plain lines where PowerShell is locked down, and where it takes what programs say for errors, as ISE does
         run: |
-          REHEDGE_AGAIN=1 ${{ matrix.shell }} -NoProfile -Command "\$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; $INSTALLER" 2>&1 | tee plain.txt
+          REHEDGE_AGAIN=1 ${{ matrix.shell }} -NoProfile -Command "\$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; & { $INSTALLER } 2>&1" 2>&1 | tee plain.txt
           grep "> Downloading rehedge-" plain.txt
           grep "is installed" plain.txt
           ! grep -q $'\e' plain.txt

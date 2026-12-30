@@ -1,6 +1,5 @@
 # Installs Rehedge on Windows. It opens in your browser.
-#   irm https://rehedge.in/install.ps1 | iex
-#   powershell -c "irm https://rehedge.in/install.ps1 | iex"      from Command Prompt
+#   powershell -c "irm https://rehedge.in/install.ps1 | iex"
 # Run it again to update. $env:REHEDGE_VERSION picks a version, $env:REHEDGE_AGAIN = 1 installs the
 # same one again and $env:NO_COLOR = 1 keeps the output plain.
 # This file is plain ASCII, because Windows PowerShell 5.1 can misread anything else.
@@ -70,6 +69,7 @@
     # Runs a program, and reads what it says when there is a picture to keep clean.
     function Invoke-Program($program, $arguments, $failed) {
       if (-not $s.draw) {
+        $ErrorActionPreference = 'Continue' # PowerShell ISE takes anything a program says on the side for an error.
         & $program @arguments
         if ($LASTEXITCODE) { throw $failed }
         return
@@ -96,7 +96,8 @@
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
       Set-Now 'Installing uv, which gives the app its own Python' 0.01 0.12 6
       # In a PowerShell of its own, because uv refuses to install where Windows blocks scripts, and it does by default.
-      Invoke-Program (Get-Process -Id $PID).Path @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://astral.sh/uv/install.ps1 | iex') 'uv could not be installed. See https://docs.astral.sh/uv.'
+      $shell = (Get-Process -Id $PID).Path -replace '_ise\.exe$', '.exe' # PowerShell ISE cannot run a command, but the one beside it can.
+      Invoke-Program $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://astral.sh/uv/install.ps1 | iex') 'uv could not be installed. See https://docs.astral.sh/uv.'
       $env:Path = "$env:Path;$HOME\.local\bin"
     }
     Get-ReleaseFile 'SHA256SUMS' 0.12 0.13
