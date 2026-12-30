@@ -154,7 +154,7 @@ class TestGetMarketStatus:
 
         assert status["is_open"] is False
         assert status["status"] == "pre_market"
-        assert "Today" in status["next_open"]
+        assert "today" in status["next_open"]
 
     def test_after_hours_status(self):
         """Should return 'after_hours' status after market close."""
@@ -163,7 +163,7 @@ class TestGetMarketStatus:
 
         assert status["is_open"] is False
         assert status["status"] == "after_hours"
-        assert "Tomorrow" in status["next_open"]
+        assert "tomorrow" in status["next_open"]
 
     def test_after_hours_friday(self):
         """Friday after hours should show Monday as next open."""

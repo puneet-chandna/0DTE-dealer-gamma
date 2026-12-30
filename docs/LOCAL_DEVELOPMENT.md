@@ -1,6 +1,6 @@
 # Local development
 
-Use the [README quick start](../README.md#quick-start) for the default SQLite run.
+Use the [README](../README.md#work-on-the-code) for the default SQLite run.
 This guide covers configuration, PostgreSQL, native Windows, and alternative
 startup methods. Run commands from the repository root unless stated otherwise.
 
@@ -10,9 +10,9 @@ fresh environment with the supported interpreter rather than reusing its package
 
 ## Environment configuration
 
-The canonical templates are [backend/.env.example](../backend/.env.example) and
-[frontend/.env.example](../frontend/.env.example). The root [.env.example](../.env.example)
-is a combined reference. Setup creates missing files and preserves existing ones.
+The templates are [backend/.env.example](../backend/.env.example) and
+[frontend/.env.example](../frontend/.env.example). Setup creates missing files and preserves existing ones.
+The app does not read a `.env` in the repository root. Only Docker Compose does, for `POSTGRES_*`.
 
 Backend settings live in `backend/.env`:
 
@@ -155,7 +155,7 @@ Stop each service with `Ctrl+C` in its terminal.
 
 ## Development checks
 
-The [README tests](../README.md#tests) cover the deterministic suite and linting.
+The [README checks](../README.md#work-on-the-code) cover the deterministic suite and linting.
 For backend type checking, from the repository root:
 
 ```bash

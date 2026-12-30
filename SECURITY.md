@@ -6,7 +6,7 @@ Please report security vulnerabilities privately before sharing them in public.
 
 Send reports to:
 
-`puneetchandna21@gmail.com`
+`contact@puneetchandna.com`
 
 Please include as much detail as you can:
 

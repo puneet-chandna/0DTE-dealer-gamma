@@ -44,6 +44,19 @@ describe('PriceLadder', () => {
     expect([Math.min(...shownStrikes()), Math.max(...shownStrikes())]).toEqual([7200, 7600]);
   });
 
+  it.each(['near', 'all'] as const)('keeps a high between two strikes inside the plot (%s)', (range) => {
+    const onlyAtSpot = chain.map((point) => ({ ...point, gex: Math.abs(point.strike - 7400) <= 40 ? point.gex : 0 }));
+    const { container } = render(<PriceLadder {...props} strikes={onlyAtSpot} range={range} path={[{ minutes: 575, value: 7400 }, { minutes: 576, value: 7568 }, { minutes: 577, value: 7403.5 }]} />);
+    const tops = container.querySelector('polyline')!.getAttribute('points')!.split(' ').map((point) => Number(point.split(',')[1]));
+    expect(Math.min(...tops)).toBeGreaterThan(Number(container.querySelector('#ladder-clip rect')!.getAttribute('y')));
+  });
+
+  it('still holds the day when only the extra margin does not fit', () => {
+    const { container } = render(<PriceLadder {...props} path={[{ minutes: 575, value: 7400 }, { minutes: 576, value: 7635 }, { minutes: 577, value: 7403.5 }]} />);
+    const tops = container.querySelector('polyline')!.getAttribute('points')!.split(' ').map((point) => Number(point.split(',')[1]));
+    expect(Math.min(...tops)).toBeGreaterThan(Number(container.querySelector('#ladder-clip rect')!.getAttribute('y')));
+  });
+
   it('follows a new capture', () => {
     const { rerender } = render(<PriceLadder {...props} />);
     rerender(<PriceLadder {...props} strikes={chain.map((point) => ({ ...point, gex: -point.gex }))} />);

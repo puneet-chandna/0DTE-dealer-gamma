@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found, Rehedge</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0e0e0e">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .lost { min-height: 100svh; display: grid; align-content: center; justify-items: start; padding: 0 clamp(1.25rem, 10vw, 12rem); }
+  .lost svg { width: min(24rem, 80vw); height: auto; margin-bottom: 2.5rem; overflow: visible; }
+  .lost h1 { margin: 0; font: 500 clamp(2.2rem, 6vw, 4rem)/1.05 'Plex Condensed', Plex, sans-serif; text-wrap: balance; }
+  .lost p { margin: 1rem 0 0; color: var(--soft); }
+  .lost a { color: var(--text); text-underline-offset: 0.25em; }
+  .price { stroke-dasharray: 384; animation: draw 700ms cubic-bezier(.32, .72, 0, 1) backwards; }
+  @keyframes draw { from { stroke-dashoffset: 384; } }
+  @media (prefers-reduced-motion: reduce) { .price { animation: none; } }
+</style>
+</head>
+<body>
+<main class="lost">
+  <svg viewBox="0 0 384 150" aria-hidden="true">
+    <path class="price" d="M0 75H384" stroke="#f5c542" stroke-width="5"/>
+    <path d="M214 42h70M214 14h34" stroke="#2b2b29" stroke-width="20"/>
+    <path d="M200 108h-70M200 136h-34" stroke="#2b2b29" stroke-width="20"/>
+  </svg>
+  <h1>There is nothing at this price.</h1>
+  <p>The page moved, or never existed. <a href="/">Go to the start</a>.</p>
+</main>
+</body>
+</html>

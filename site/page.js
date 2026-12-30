@@ -324,11 +324,7 @@ function install() {
   fetch('https://api.github.com/repos/puneet-chandna/rehedge/releases/latest')
     .then((reply) => (reply.ok ? reply.json() : null))
     .then((release) => {
-      if (!release) return;
-      const ready = release.assets.some(({ name }) => name.startsWith('rehedge-'));
-      $('#needs').textContent = ready
-        ? `The latest version is ${release.tag_name.replace(/^v/, '')}.`
-        : 'The first version with installers, 0.9.0, isn’t out yet. These commands will work the day it is.';
+      if (release) $('#needs').textContent = `The latest version is ${release.tag_name.replace(/^v/, '')}.`;
     })
     .catch(() => {}); // Offline or rate limited. The page is complete without it.
 }

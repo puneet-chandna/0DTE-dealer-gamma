@@ -16,14 +16,14 @@ Do not report unpatched vulnerabilities in public issues.
 
 Send security reports to:
 
-`puneetchandna21@gmail.com`
+`contact@puneetchandna.com`
 
 ## Commercial Licensing
 
 For commercial licensing requests, business use questions, or partnership inquiries,
 contact:
 
-`puneetchandna21@gmail.com`
+`contact@puneetchandna.com`
 
 ## Private Support
 

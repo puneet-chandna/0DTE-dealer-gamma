@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useShortcuts } from '@/hooks/useShortcuts';
@@ -8,11 +9,12 @@ import { HelpDialog } from './HelpDialog';
 
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('@/lib/api', () => ({ healthAPI: { check: async () => ({ version: '1.2.3' }) } }));
 vi.mock('@/hooks/useRefresh', () => ({ useRefresh: () => refresh }));
 
 function App() {
   useShortcuts();
-  return <><input aria-label="Some field" /><CommandMenu /><HelpDialog /></>;
+  return <QueryClientProvider client={new QueryClient()}><input aria-label="Some field" /><CommandMenu /><HelpDialog /></QueryClientProvider>;
 }
 const search = () => screen.getByRole('combobox', { name: 'Search commands' });
 
@@ -68,12 +70,13 @@ describe('single key shortcuts', () => {
     expect(useUIStore.getState()).toMatchObject({ demoModeEnabled: true, isSidebarOpen: false });
   });
 
-  it('stays quiet while typing, with browser shortcuts, and behind an open dialog', () => {
+  it('stays quiet while typing, with browser shortcuts, and behind an open dialog', async () => {
     render(<App />);
     fireEvent.keyDown(screen.getByLabelText('Some field'), { key: 'r' });
     fireEvent.keyDown(window, { key: 'r', ctrlKey: true });
     fireEvent.keyDown(window, { key: '?' });
     expect(useOverlayStore.getState().open).toBe('help');
+    expect(await screen.findByText(/Rehedge 1\.2\.3/)).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'r' });
     expect(refresh).not.toHaveBeenCalled();
   });
