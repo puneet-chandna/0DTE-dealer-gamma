@@ -60,7 +60,8 @@ function useHint(trigger: RefObject<HTMLElement | null>, { about, now }: Omit<Hi
 
   useEffect(() => {
     if (!open) return;
-    const close = () => setOpen(false);
+    // The pointer may be about to open the card again
+    const close = () => { clearTimeout(timer.current); setOpen(false); };
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
     const onPress = (event: Event) => {
       const at = event.target as Node;
@@ -102,12 +103,19 @@ export function Hint({ about, now, children }: HintProps) {
   </>;
 }
 
-/** The same card for something that already has a job, such as a tab, a menu or the label of a field. */
+/** The same card for something that already has a job, such as a tab, a menu or the label of a field. A tap does that job. */
 export function HintOver({ about, now, children }: HintProps) {
   const trigger = useRef<HTMLSpanElement>(null);
-  const { hover, set, card } = useHint(trigger, { about, now }, OPEN_OVER_CONTROL_MS);
+  const { hover, later, set, describedBy, card } = useHint(trigger, { about, now }, OPEN_OVER_CONTROL_MS);
+  useEffect(() => {
+    const control = trigger.current?.querySelector('a, button, select');
+    if (!control || !describedBy) return;
+    control.setAttribute('aria-describedby', describedBy);
+    return () => control.removeAttribute('aria-describedby');
+  }, [describedBy]);
   return <>
-    <span ref={trigger} className="hint-over" {...hover} onPointerDown={() => set(false)}>{children}</span>
+    <span ref={trigger} className="hint-over" {...hover} onPointerDown={() => set(false)}
+      onFocus={(event) => { if (event.target.matches(':focus-visible')) later(true, OPEN_OVER_CONTROL_MS); }} onBlur={() => later(false, 0)}>{children}</span>
     {card}
   </>;
 }

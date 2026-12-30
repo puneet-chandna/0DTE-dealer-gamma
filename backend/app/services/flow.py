@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from time import monotonic
 from typing import Any
 
 import pandas as pd
@@ -18,6 +19,12 @@ from app.core.provider_timeouts import get_live_fetch_timeout_seconds
 from app.core.snapshot_quality import annotate_snapshot_quality, is_snapshot_replay_eligible
 from app.db.models import RawOptionsSnapshotRecord
 from app.models.schemas import GEXSnapshot
+from app.services.after_close import (
+    ANSWER_STANDS_SECONDS,
+    CLOSED_WAIT_SECONDS,
+    FAILURE_STANDS_SECONDS,
+    FINAL_STRETCH,
+)
 from app.services.cache import get_cache
 from app.services.historical_data import HistoricalDataService, get_historical_data_service
 
@@ -40,6 +47,10 @@ class Chain:
     captured_at: datetime
 
 
+class UnusableQuotesError(RuntimeError):
+    """The source answered, but not with a chain that can be priced."""
+
+
 class FlowService:
     """Keeps the day's volume and the last few maps, so a refresh only adds what is new."""
 
@@ -47,6 +58,8 @@ class FlowService:
         self._days: dict[tuple[str, str, date], VolumeDay] = {}
         self._chains: dict[tuple[str, str, datetime], Chain | None] = {}
         self._maps: dict[tuple[Any, ...], dict[str, Any]] = {}
+        self._asked_after_close: dict[tuple[str, str], tuple[float, asyncio.Task[None]]] = {}
+        self._answers: dict[tuple[str, str], Chain | Exception] = {}
         self._reading = asyncio.Lock()
         self._choosing = asyncio.Lock()
         self._pricing = asyncio.Lock()
@@ -108,21 +121,70 @@ class FlowService:
     async def _live_chain(self, provider: str, symbol: str, calculator: GEXCalculator) -> Chain:
         now = datetime.now(ET)
         saved = await self._saved_chain(provider, symbol, calculator, now)
-        if saved and (not is_market_open(now) or now - saved.captured_at <= FRESH):
+        if is_market_open(now):
+            good_enough = now - FRESH
+        else:
+            good_enough = session_close(get_current_trading_date(now)) - FINAL_STRETCH
+        if saved and saved.captured_at >= good_enough:
             return saved
-        client = get_data_client(provider)
+        if is_market_open(now):
+            answer = await self._ask(provider, symbol, calculator, now)
+        else:
+            answer = await self._ask_after_close(provider, symbol, calculator, now, saved)
+        if isinstance(answer, Chain):
+            return answer
+        if saved:
+            return saved
+        raise answer.with_traceback(None)
+
+    async def _ask(
+        self, provider: str, symbol: str, calculator: GEXCalculator, now: datetime
+    ) -> Chain | Exception:
+        """Ask the source for its chain, and return what went wrong if there is no using it."""
         try:
+            client = get_data_client(provider)
             options_df, spot_price = await get_cache().fetch_gex_chain(
                 client, symbol, timeout=get_live_fetch_timeout_seconds(client.provider_name)
             )
-        except Exception:
-            if saved:
-                return saved
-            raise
-        fetched = _usable_chain(options_df, float(spot_price), now, provider, calculator)
-        if fetched or saved:
-            return fetched or saved
-        raise RuntimeError(f"{client.provider_name} returned no usable quotes for {symbol}")
+            fetched = _usable_chain(options_df, float(spot_price), now, provider, calculator)
+        except Exception as error:
+            return error
+        return fetched or UnusableQuotesError(
+            f"{client.provider_name} returned no usable quotes for {symbol}"
+        )
+
+    async def _ask_after_close(
+        self,
+        provider: str,
+        symbol: str,
+        calculator: GEXCalculator,
+        now: datetime,
+        saved: Chain | None,
+    ) -> Chain | Exception:
+        """Ask now and then, and without waiting long when there is an earlier chain to show."""
+        key = (provider, symbol)
+
+        async def ask() -> None:
+            answer = await self._ask(provider, symbol, calculator, now)
+            reached = isinstance(answer, Chain | UnusableQuotesError)
+            stands = ANSWER_STANDS_SECONDS if reached else FAILURE_STANDS_SECONDS
+            self._asked_after_close[key] = (monotonic() + stands, asking)
+            # A chain from earlier tonight is better than being told that there is no new one.
+            if isinstance(answer, Chain) or not isinstance(self._answers.get(key), Chain):
+                self._answers[key] = answer
+
+        ask_again_at, asking = self._asked_after_close.get(key, (0.0, None))
+        if asking is None or (asking.done() and monotonic() >= ask_again_at):
+            asking = asyncio.create_task(ask())
+            self._asked_after_close[key] = (0.0, asking)
+        earlier = self._answers.get(key)
+        has_earlier = saved is not None or isinstance(earlier, Chain)
+        await asyncio.wait({asking}, timeout=CLOSED_WAIT_SECONDS if has_earlier else None)
+        answer = self._answers.get(key) or UnusableQuotesError("the source has not answered yet")
+        # What was fetched on an earlier evening is older than what has been saved since.
+        if saved and isinstance(answer, Chain) and answer.captured_at < saved.captured_at:
+            return saved
+        return answer
 
     async def _demo_chain(
         self, provider: str, symbol: str, calculator: GEXCalculator, playing: GEXSnapshot

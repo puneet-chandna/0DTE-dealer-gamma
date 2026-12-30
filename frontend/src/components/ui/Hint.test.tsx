@@ -64,6 +64,28 @@ describe('Hint', () => {
     expect(card()).not.toBeInTheDocument();
   });
 
+  it('stays closed after Escape, even when the pointer had just moved onto the card', () => {
+    render(<Hint about={GLOSSARY.netGex}>Net GEX</Hint>);
+    fireEvent.click(screen.getByRole('button'));
+    fireEvent.pointerEnter(card()!, mouse);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    wait(1000);
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  it('explains a control to somebody who gets to it with the keyboard', () => {
+    render(<HintOver about={GLOSSARY.demoData}><button type="button">Demo data</button></HintOver>);
+    const control = screen.getByRole('button', { name: 'Demo data' });
+    vi.spyOn(control, 'matches').mockImplementation((selector) => selector === ':focus-visible');
+    fireEvent.focus(control);
+    wait(600);
+    expect(control).toHaveAccessibleDescription(/Nothing shown is live/);
+    fireEvent.blur(control);
+    wait(0);
+    expect(card()).not.toBeInTheDocument();
+    expect(control).not.toHaveAttribute('aria-describedby');
+  });
+
   it('has something plain to say about every name', () => {
     for (const { title, plain } of Object.values(GLOSSARY)) {
       expect(title).toBeTruthy();

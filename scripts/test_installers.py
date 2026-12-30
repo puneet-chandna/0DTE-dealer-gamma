@@ -100,7 +100,8 @@ def run_in_terminal(command, size, env, limit=240):
         os.execvpe(command[0], command, env)
     text = codecs.getincrementaldecoder("utf-8")("replace")
     while True:
-        if not select.select([terminal], [], [], max(0, start + limit - time.time()))[0]:
+        left = start + limit - time.time()
+        if left <= 0 or not select.select([terminal], [], [], left)[0]:
             os.killpg(child, signal.SIGKILL)
             os.waitpid(child, 0)
             return "nothing, because it took too long", events

@@ -1,6 +1,7 @@
 """The gamma map and trading pace, from saved chains, live fetches and the demo."""
 
 import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -76,6 +77,18 @@ def at(moment: datetime):
     return patch.object(flow, "datetime", Clock)
 
 
+@contextmanager
+def source():
+    """A source to ask. Tests say what it answers."""
+    cache = SimpleNamespace(fetch_gex_chain=AsyncMock())
+    client = SimpleNamespace(provider_name="tradier")
+    with (
+        patch.object(flow, "get_cache", return_value=cache),
+        patch.object(flow, "get_data_client", return_value=client),
+    ):
+        yield cache
+
+
 async def test_uses_the_chain_just_saved_without_asking_the_source(history):
     await save(history, NOON, chain())
     with at(NOON + timedelta(minutes=2)), patch.object(flow, "get_data_client") as client:
@@ -89,13 +102,8 @@ async def test_uses_the_chain_just_saved_without_asking_the_source(history):
 
 async def test_asks_the_source_when_saving_has_stopped_and_falls_back_when_it_fails(history):
     await save(history, NOON, chain())
-    cache = SimpleNamespace(fetch_gex_chain=AsyncMock(return_value=(chain(spot=7310.0), 7310.0)))
-    later = NOON + timedelta(minutes=10)
-    with (
-        at(later),
-        patch.object(flow, "get_cache", return_value=cache),
-        patch.object(flow, "get_data_client", return_value=SimpleNamespace(provider_name="tradier")),
-    ):
+    with at(NOON + timedelta(minutes=10)), source() as cache:
+        cache.fetch_gex_chain.return_value = (chain(spot=7310.0), 7310.0)
         assert (await flow.FlowService().map(**STREAM, calculator=CALCULATOR))["spot_price"] == 7310.0
         cache.fetch_gex_chain.side_effect = TimeoutError()
         assert (await flow.FlowService().map(**STREAM, calculator=CALCULATOR))["now"] == NOON
@@ -106,9 +114,69 @@ async def test_skips_a_chain_the_dashboard_would_turn_down(history):
     await save(history, NOON, chain())
     junk = chain().head(12).assign(open_interest=0)
     await save(history, NOON + timedelta(minutes=1), junk)
-    with at(session_close(NOON.date()) + timedelta(hours=1)):
+    with at(session_close(NOON.date()) + timedelta(hours=1)), source() as cache:
+        cache.fetch_gex_chain.return_value = (junk, 7300.0)
         result = await flow.FlowService().map(**STREAM, calculator=CALCULATOR)
     assert result["now"] == NOON
+
+
+async def test_after_the_close_the_last_chain_of_the_session_is_final(history):
+    close = session_close(NOON.date())
+    await save(history, close - timedelta(minutes=5), chain())
+    with at(close + timedelta(hours=1)), source() as cache:
+        result = await flow.FlowService().map(**STREAM, calculator=CALCULATOR)
+    assert result["now"] == close - timedelta(minutes=5)
+    cache.fetch_gex_chain.assert_not_called()
+
+
+async def test_after_the_close_a_source_is_asked_now_and_then(history, monkeypatch):
+    """Each answer stands for a while, whether there is an earlier chain to show or not."""
+    evening = session_close(NOON.date()) + timedelta(hours=1)
+    tomorrow = chain(spot=7310.0).assign(expiration="2026-12-31")
+    clock = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(flow, "monotonic", lambda: clock.now)
+    service = flow.FlowService()
+    with at(evening), source() as cache:
+        cache.fetch_gex_chain.side_effect = TimeoutError("no answer")
+        for _ in range(3):
+            with pytest.raises(TimeoutError):
+                await service.map(**STREAM, calculator=CALCULATOR)
+        assert cache.fetch_gex_chain.await_count == 1
+
+        await save(history, NOON, chain())
+        assert (await service.map(**STREAM, calculator=CALCULATOR))["now"] == NOON
+        assert cache.fetch_gex_chain.await_count == 1
+
+        clock.now += flow.FAILURE_STANDS_SECONDS
+        cache.fetch_gex_chain.side_effect = None
+        cache.fetch_gex_chain.return_value = (tomorrow, 7310.0)
+        for _ in range(3):
+            assert (await service.map(**STREAM, calculator=CALCULATOR))["spot_price"] == 7310.0
+        assert cache.fetch_gex_chain.await_count == 2
+
+        # A later failure does not take the good chain away.
+        clock.now += flow.ANSWER_STANDS_SECONDS
+        cache.fetch_gex_chain.side_effect = TimeoutError("no answer")
+        assert (await service.map(**STREAM, calculator=CALCULATOR))["spot_price"] == 7310.0
+        assert cache.fetch_gex_chain.await_count == 3
+
+
+async def test_after_the_close_a_slow_source_is_not_waited_for(history, monkeypatch):
+    await save(history, NOON, chain())
+    monkeypatch.setattr(flow, "CLOSED_WAIT_SECONDS", 0.02)
+    answers = asyncio.Event()
+
+    async def slow(*_, **__):
+        await answers.wait()
+        return chain(spot=7310.0).assign(expiration="2026-12-31"), 7310.0
+
+    service = flow.FlowService()
+    with at(session_close(NOON.date()) + timedelta(hours=1)), source() as cache:
+        cache.fetch_gex_chain.side_effect = slow
+        assert (await service.map(**STREAM, calculator=CALCULATOR))["now"] == NOON
+        answers.set()
+        assert (await service.map(**STREAM, calculator=CALCULATOR))["spot_price"] == 7310.0
+        assert cache.fetch_gex_chain.await_count == 1
 
 
 async def test_many_pages_at_once_read_and_price_a_chain_once(history):

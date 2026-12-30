@@ -339,7 +339,7 @@ draw() {
         print "\n"
       }
       if (roomy || footer) print "\n"
-      while (length(says) > columns - 9) sub(/ *[^ ]*$/, "", says) # A line that wraps would push the picture up.
+      while (says != "" && length(says) > columns - 9) sub(/ *[^ ]*$/, "", says) # A line that wraps would push the picture up.
       words = says; room = columns - 10 - length(says)
       if (detail != "" && length(detail) + 3 <= room) words = says "\033[2m   " detail "\033[22m"
       print "\r  \033[1m" sprintf("%3d%%", int(shown * 100 + 0.0001)) "\033[22m  " words "\033[K\n\033[?2026l"

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useElementSize } from '@/hooks/useElementSize';
 import { usePlotCursor } from '@/hooks/usePlotCursor';
-import { clockAt, dollars, isOver, type DealerField } from '@/lib/dealerMap';
+import { clockAt, dollars, type DealerField } from '@/lib/dealerMap';
 import { area, clamp, line, nearest, roundTicks, scale, type Point } from '@/lib/plot';
 import { formatGEX } from '@/lib/utils';
 import { clockTicks } from './ticks';
@@ -13,9 +13,11 @@ const traded = (millions: number) => `${millions < 0 ? 'sold' : 'bought'} about 
 /** What time alone makes dealers trade between now and the close, and what volatility changes about it. */
 export function StandsStill({ field }: { field: DealerField }) {
   const [plotRef, { width, height, rem }] = useElementSize<HTMLDivElement>();
-  const [index, setIndex] = useState<number | null>(null);
+  // A time rather than a place in the list, which gets shorter with every refresh.
+  const [picked, setPicked] = useState<number | null>(null);
   const { ahead, still: [calmer, same, wilder] } = field;
   const last = ahead.length - 1;
+  const index = picked === null || picked < ahead[0] ? null : nearest(ahead, picked);
   const right = width - rem * 4.4;
   const bottom = height - rem * 1.7;
   const values = [...calmer, ...same, ...wilder, 0];
@@ -25,11 +27,11 @@ export function StandsStill({ field }: { field: DealerField }) {
   const points = (row: number[]): Point[] => row.map((value, order) => [x(ahead[order]), y(value)]);
   const describe = (position: number) => `By ${clockAt(ahead[position])} dealers would have ${traded(same[position])}. With volatility a point higher, they would have ${traded(wilder[position])}, and a point lower, ${traded(calmer[position])}.`;
   const cursor = usePlotCursor({
-    count: ahead.length, index, onIndex: setIndex, label: 'Hedging if price stands still', describe,
+    count: ahead.length, index, onIndex: (at) => setPicked(at === null ? null : ahead[at]), label: 'Hedging if price stands still', describe,
     indexAt: (across) => nearest(ahead.map(x), across),
   });
 
-  if (isOver(field) || last < 1) return <p className="empty">The session is over, so there is no time left to pass.</p>;
+  if (field.over || last < 1) return <p className="empty">The session is over, so there is no time left to pass.</p>;
   const total = same[last];
   const gap = rem * 1.2;
   const { ticks } = roundTicks(low, high, Math.max(2, Math.floor(bottom / (rem * 3))));

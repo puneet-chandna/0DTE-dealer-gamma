@@ -29,6 +29,7 @@
 .seismograph .idle { background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
 .seismograph.compact .plot { flex: none; height: 6.5rem; min-height: 0; }
 .seismograph.compact .says { order: 1; min-height: 4.4em; margin: .7rem 0 0; }
+.seismograph .made-up { order: 2; margin-top: .4rem; }
 .stands-still .legend > i { border-radius: 2px; }
 .stands-still .legend { margin-top: .5rem; }
 

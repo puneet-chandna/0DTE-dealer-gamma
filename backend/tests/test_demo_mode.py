@@ -477,6 +477,19 @@ def test_demo_history_in_larger_steps_is_never_in_the_future(interval):
     assert all(snapshot.timestamp <= now for snapshot in snapshots)
 
 
+@pytest.mark.parametrize("interval", ["1m", "5m", "1h", "1d", "1wk"])
+def test_strikes_of_a_longer_step_add_up_to_its_net_gex(interval):
+    from app.core.demo_data import DemoDataService
+
+    now = datetime(2026, 3, 25, 15, 58, tzinfo=ET)
+    rows = DemoDataService().get_historical_snapshots(
+        "SPX", date(2026, 3, 23), date(2026, 3, 25), interval, now=now
+    )
+    assert rows
+    for snapshot in rows[-3:]:
+        assert sum(snapshot.gex_by_strike.values()) == pytest.approx(snapshot.net_gex, rel=1e-6)
+
+
 def test_demo_history_endpoint_returns_the_whole_session():
     response = client.get(
         "/api/gex/historical",

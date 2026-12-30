@@ -173,7 +173,8 @@ def fit_pace(pace: Floats, minutes: Floats) -> dict[str, Any] | None:
     lasts = keep + (1 - keep) * echo
     ahead = usual + (expected[-1] - usual) * lasts ** np.arange(AHEAD_MINUTES)
 
-    latest = _last(minutes, NOW_MINUTES)
+    # The last interval always counts, though it can be longer than the minutes looked at.
+    latest = slice(min(_last(minutes, NOW_MINUTES).start, len(pace) - 1), None)
     fresh = ~np.isnan(pace[latest])
     return {
         "usual": usual,

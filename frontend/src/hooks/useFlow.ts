@@ -26,9 +26,10 @@ function useFlowQuery<T>(name: string, fetcher: (options: { demo: boolean; provi
 /** What dealers would have to trade at every price and time until the close. */
 export function useDealerMap() {
   const query = useFlowQuery('map', flowAPI.getMap);
-  const field = useMemo(() => (query.data ? readMap(query.data) : null), [query.data]);
   const { data: market } = useMarketStatus();
-  return { ...query, field, ended: market?.is_open === false && query.data?.is_demo === false };
+  const ended = market?.is_open === false && query.data?.is_demo === false;
+  const field = useMemo(() => (query.data ? readMap(query.data, ended) : null), [query.data, ended]);
+  return { ...query, field, ended };
 }
 
 /** How fast calls and puts are trading today. */

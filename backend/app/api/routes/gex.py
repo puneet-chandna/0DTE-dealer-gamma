@@ -5,7 +5,7 @@ Provides real-time GEX data, strike breakdowns, and market regime detection.
 
 import asyncio
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from time import monotonic
 from zoneinfo import ZoneInfo
 
@@ -36,6 +36,12 @@ from app.models.schemas import (
     GEXSnapshot,
     RegimeData,
 )
+from app.services.after_close import (
+    ANSWER_STANDS_SECONDS,
+    CLOSED_WAIT_SECONDS,
+    FAILURE_STANDS_SECONDS,
+    FINAL_STRETCH,
+)
 from app.services.cache import get_cache
 from app.services.historical_data import get_historical_data_service
 
@@ -47,14 +53,8 @@ router = APIRouter(dependencies=[Depends(validate_provider_query)])
 ET = ZoneInfo("America/New_York")
 # A whole session of one-minute snapshots, with room to spare
 MAX_DEMO_HISTORY = 500
-# Quotes don't move once the market has closed, and they soon go bad. An answer then stands for this
-# long, because asking again with every request kept the app busy all night.
-CLOSED_RETRY_SECONDS = 900
-# A capture from this close to the end of the session is the best there will be until the next one.
-FINAL_STRETCH = timedelta(minutes=30)
-# After the close an earlier capture is as good, so a slow source gets this long before it is shown.
-CLOSED_WAIT_SECONDS = 1
-_asked_after_close: dict[str, float] = {}
+# After the close: until when not to ask a source again, and what to say meanwhile.
+_asked_after_close: dict[str, tuple[float, Exception]] = {}
 _live_fetches: dict[str, asyncio.Task[dict]] = {}
 # Module-level instances (lazy initialization)
 _gex_calculator: GEXCalculator | None = None
@@ -240,13 +240,21 @@ async def _fetch_usable_snapshot(
 ) -> dict:
     """Fetch the live chain and keep the result, or say why it can't be used."""
     closed = not is_market_open()
-    asked_at = _asked_after_close.get(cache_key)
-    if asked_at and closed and monotonic() - asked_at < CLOSED_RETRY_SECONDS:
-        raise RuntimeError("the market is closed and the source has already been asked")
+    ask_again_at, reason = _asked_after_close.get(cache_key, (0.0, None))
+    if closed and reason and monotonic() < ask_again_at:
+        raise reason.with_traceback(None)
 
-    live_snapshot = await _get_live_gex_snapshot(symbol, provider)
+    try:
+        live_snapshot = await _get_live_gex_snapshot(symbol, provider)
+    except Exception as error:
+        if closed:
+            _asked_after_close[cache_key] = (monotonic() + FAILURE_STANDS_SECONDS, error)
+        raise
     if closed:
-        _asked_after_close[cache_key] = monotonic()
+        _asked_after_close[cache_key] = (
+            monotonic() + ANSWER_STANDS_SECONDS,
+            RuntimeError("the market is closed and the source has already been asked"),
+        )
     if _snapshot_is_mock(live_snapshot):
         raise RuntimeError("live provider returned mock data")
     if not is_snapshot_replay_eligible(live_snapshot):

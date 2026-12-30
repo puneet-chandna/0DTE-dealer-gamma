@@ -16,15 +16,20 @@ export interface DealerField extends Pick<DealerMapResponse, 'symbol' | 'prices'
   now: number;
   spot: number;
   volatility: number;
+  /** Nothing of the session is left, so there is only a day to look back on. */
+  over: boolean;
 }
 
-export function readMap(map: DealerMapResponse): DealerField {
+/** `ended` is a capture whose session has since closed. The last one is often from a minute or two before. */
+export function readMap(map: DealerMapResponse, ended = false): DealerField {
   const times = map.times.map((time) => Date.parse(time));
+  const left = Date.parse(map.closes_at) - Date.parse(map.now);
   return {
     symbol: map.symbol, prices: map.prices, gamma: map.gamma, hedge: map.hedge, still: map.still,
     times, ahead: times.slice(map.first_ahead),
     opens: Date.parse(map.opens_at), closes: Date.parse(map.closes_at), now: Date.parse(map.now),
     spot: map.spot_price, volatility: map.implied_volatility,
+    over: left <= (ended ? 3 * MINUTE : 0),
   };
 }
 
@@ -56,14 +61,12 @@ export const gammaAt = (field: DealerField, time: number, price: number) => samp
 /** Millions of dollars dealers would have bought since now if price were there then, or sold if below zero. */
 export const hedgeAt = (field: DealerField, time: number, price: number) => sample(field.hedge, field.ahead, field.prices, time, price);
 
-export const isOver = (field: DealerField) => field.closes - field.now < 3 * MINUTE;
-
 /**
- * The stretch of the day to draw. The rest of the session always gets more than half of the width,
- * because that is what the map is for, and it would be a sliver at the end of a whole day.
+ * The stretch of the day to draw. The rest of the session gets at least half of the width until its
+ * last twenty minutes, because that is what the map is for, and it would be a sliver of a whole day.
  */
 export function viewFor(field: DealerField, wholeDay: boolean): [from: number, to: number] {
-  if (wholeDay || isOver(field)) return [field.opens, field.closes];
+  if (wholeDay || field.over) return [field.opens, field.closes];
   const back = Math.max(20 * MINUTE, (field.closes - field.now) * 0.75);
   return [Math.max(field.opens, field.now - back), field.closes];
 }
@@ -158,7 +161,7 @@ export function fieldPixels(field: DealerField, [from, to]: [number, number], wi
     const time = from + ((x + 0.5) / width) * (to - from);
     const [index, share] = bracket(times, time);
     const [left, right] = [gamma[index], gamma[index + 1] ?? gamma[index]];
-    const light = time < field.now && !isOver(field) ? PAST : 1;
+    const light = time < field.now && !field.over ? PAST : 1;
     for (let y = 0; y < height; y += 1) {
       const [price, along] = rows[y];
       const before = left[price] + (left[price + 1] - left[price]) * along;
@@ -195,7 +198,7 @@ export function readNow(field: DealerField, ended = false): Reading {
   const here = gammaAt(field, field.now, field.spot);
   const lead = Math.abs(here) < quiet(field) ? 'Hedging is close to neutral at this price.'
     : here < 0 ? 'Dealers push moves along at this price.' : 'Dealers absorb moves at this price.';
-  if (isOver(field)) return { lead: 'This session is over.', detail: 'The line shows where price went, and the colour what hedging did there.' };
+  if (field.over) return { lead: 'This session is over.', detail: 'The line shows where price went, and the colour what hedging did there.' };
   const points = trialMove(field.spot);
   const trade = (price: number) => {
     const amount = hedgeAt(field, field.now, price);
@@ -213,7 +216,8 @@ export function readAhead(field: DealerField, time: number, price: number): Read
   const lead = `${formatLevel(price, 0)} ${when}:`;
   if (Math.abs(amount) < quiet(field)) return { lead, detail: 'dealers would have next to nothing to trade on the way there.' };
   const did = `dealers would ${when === 'now' ? '' : 'have '}${amount < 0 ? (when === 'now' ? 'sell' : 'sold') : when === 'now' ? 'buy' : 'bought'} about ${dollars(amount)}.`;
-  if (Math.abs(move) < field.spot * 0.0004) return { lead, detail: `${did} That comes from time alone.` };
+  const fromTime = hedgeAt(field, time, field.spot);
+  if (Math.abs(move) < field.spot * 0.0004 && Math.abs(fromTime) > Math.abs(amount - fromTime)) return { lead, detail: `${did} That is mostly from time passing.` };
   return { lead, detail: `${did} That ${amount * move > 0 ? 'pushes the move along' : 'leans against the move'}.` };
 }
 

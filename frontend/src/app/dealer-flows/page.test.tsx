@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readMap } from '@/lib/dealerMap';
-import { NOW, activity, dealerMap } from '@/test/flow';
+import { NOW, activity, dealerMap, fit } from '@/test/flow';
 import type { GEXSnapshot } from '@/types';
 import DealerFlowsPage from './page';
 
@@ -115,6 +115,49 @@ describe('Dealer flows', () => {
     render(<DealerFlowsPage />);
     expect(screen.getByRole('alert')).toHaveTextContent('The last refresh failed, so this is the capture before it. Timed out.');
     expect(region('Gamma map')).toBeInTheDocument();
+  });
+
+  it('says so when only the gamma map could not be refreshed', () => {
+    feed.map = { ...feed.map, error: new Error('Timed out.') };
+    render(<DealerFlowsPage />);
+    expect(screen.getByRole('alert')).toHaveTextContent('The last refresh of the gamma map failed, so this is the one from 12:30 PM. Timed out.');
+    expect(region('Gamma map')).toBeInTheDocument();
+  });
+
+  it('keeps pointing at the same time when a refresh leaves fewer of them', () => {
+    const { rerender } = render(<DealerFlowsPage />);
+    const pane = region('If price stands still');
+    fireEvent.keyDown(within(pane).getByRole('slider'), { key: 'End' });
+    expect(pane.querySelector('.says')).toHaveTextContent(/^By 4:00 PM/);
+    const { hedge, still, times } = dealerMap();
+    feed.map = { ...feed.map, field: readMap(dealerMap({ now: times[9], first_ahead: 9, hedge: hedge.slice(3), still: still.map((row) => row.slice(3)) })) };
+    rerender(<DealerFlowsPage />);
+    expect(pane.querySelector('.says')).toHaveTextContent(/^By 4:00 PM dealers would have sold about/);
+    expect(within(pane).getByRole('slider')).toHaveAttribute('aria-valuenow', '5');
+    expect(pane.innerHTML).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('keeps the expected pace in view when it is above every bar', () => {
+    const busy = fit({ usual: 9000, expected: [30_000, 28_000, 26_000], ahead: Array.from({ length: 31 }, () => 25_000) });
+    feed.activity = { data: activity({}, { call: busy }) };
+    render(<DealerFlowsPage />);
+    const line = region('Hawkes activity').querySelector('svg path')!.getAttribute('d')!;
+    const heights = [...line.matchAll(/[ ,](-?[\d.]+)(?=[A-Z]|$)/g)].map(([, y]) => Number(y));
+    expect(heights.length).toBeGreaterThan(3);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('says when trades are made up, still being counted or could not be read', () => {
+    feed.activity = { data: activity({ is_synthetic: true }) };
+    const { rerender } = render(<DealerFlowsPage />);
+    const pane = region('Hawkes activity');
+    expect(within(pane).getByText('The demo made these trades up.')).toBeInTheDocument();
+    feed.activity = { data: undefined, error: null };
+    rerender(<DealerFlowsPage />);
+    expect(within(pane).getByRole('status')).toHaveTextContent('Counting today’s trades');
+    feed.activity = { data: undefined, error: new Error('Timed out.') };
+    rerender(<DealerFlowsPage />);
+    expect(within(pane).getByRole('status')).toHaveTextContent('The trades could not be read. Timed out. Try again');
   });
 
   it('says why there is no map, and offers the demo', () => {

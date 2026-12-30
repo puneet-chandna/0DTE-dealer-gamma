@@ -27,7 +27,7 @@ interface ActivityChartProps {
  */
 export function ActivityChart({ activity, back = 120, ahead = 15, compact = false }: ActivityChartProps) {
   const [plotRef, { width, height, rem }] = useElementSize<HTMLDivElement>();
-  const [index, setIndex] = useState<number | null>(null);
+  const [picked, setIndex] = useState<number | null>(null);
   const { shown, last } = useMemo(() => {
     const ends = activity.ends.map((time) => Date.parse(time));
     const latest = ends[ends.length - 1] ?? 0;
@@ -39,6 +39,7 @@ export function ActivityChart({ activity, back = 120, ahead = 15, compact = fals
     return { shown: stretches.filter(({ end }) => end > latest - back * MINUTE), last: latest };
   }, [activity, back]);
 
+  const index = picked !== null && picked < shown.length ? picked : null;
   // The expected pace, without a line across a gap in the captures or before the fit starts.
   const joined = runs(shown, ({ expected }) => expected.call !== null || expected.put !== null).flatMap(({ items }) => items.reduce<(typeof shown)[]>((found, stretch) => {
     const run = found[found.length - 1];
@@ -50,7 +51,11 @@ export function ActivityChart({ activity, back = 120, ahead = 15, compact = fals
   const to = last + (fits ? ahead * MINUTE : 0);
   const bottom = height - (compact ? 0 : rem * 1.7);
   // Both sides share one scale, and the busier one gets the more room.
-  const [calls, puts] = SIDES.map((side) => Math.max(...shown.map(({ pace }) => pace[side]), 1));
+  const [calls, puts] = SIDES.map((side) => {
+    const { fit } = activity.sides[side];
+    // The model can expect more than any bar in view, after a burst from before it.
+    return Math.max(1, ...shown.flatMap(({ pace, expected }) => [pace[side], expected[side] ?? 0]), ...(fit ? [fit.usual, ...fit.ahead.slice(0, ahead + 1)] : []));
+  });
   const perPixel = (calls + puts) / Math.max(bottom - rem * 0.6, 1);
   const middle = rem * 0.3 + calls / perPixel;
   const x = scale([from, to], [0, width]);
@@ -102,5 +107,6 @@ export function ActivityChart({ activity, back = 120, ahead = 15, compact = fals
         </>}
       </svg>}
     </div>
+    {activity.is_synthetic && <p className="muted small made-up">The demo made these trades up.</p>}
   </div>;
 }

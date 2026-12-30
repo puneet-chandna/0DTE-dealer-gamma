@@ -312,15 +312,18 @@ class DemoDataService:
             symbol,
             start_date,
             end_date,
-            interval,
             anchor_snapshot=anchor_snapshot,
             now=now,
         )
+        # A longer row is named after its first minute and holds the numbers of its last one.
+        gex_data["minute"] = gex_data.index
+        if rule := RESAMPLE_RULES.get(interval):
+            gex_data = gex_data.resample(rule, closed="left", label="left").last().dropna()
 
         snapshots: list[GEXSnapshot] = []
-        for day, rows in gex_data.groupby(gex_data.index.date, sort=False):
+        for day, rows in gex_data.groupby(gex_data["minute"].dt.date, sort=False):
             session = self._resolve_session(symbol, day, anchor_snapshot=anchor_snapshot)
-            minutes = [self._session_row_index(timestamp) for timestamp in rows.index]
+            minutes = [self._session_row_index(minute) for minute in rows["minute"]]
             levels = session.chain.zero_gamma(
                 rows["spot_price"].to_numpy(), self._years_left(day)[minutes]
             )

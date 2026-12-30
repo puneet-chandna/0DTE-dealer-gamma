@@ -23,7 +23,7 @@ export const GLOSSARY = {
   },
   zeroGamma: {
     title: 'Zero gamma',
-    plain: 'The price where dealers change sides. Above it their hedging calms moves. Below it their hedging adds to them.',
+    plain: 'The price where dealers change sides. Usually their hedging calms moves above it and adds to them below it.',
     pro: 'Net GEX worked out again at other prices, with the implied volatility of each contract held fixed. This is where it crosses zero closest to the price.',
   },
   largestStrike: {
@@ -53,7 +53,7 @@ export const GLOSSARY = {
   },
   expiry: {
     title: 'Time left',
-    plain: 'Options that end today stop at 4:00 PM New York time. The less time is left, the faster everything on this page can change.',
+    plain: 'Options that end today stop at 4:00 PM New York time, or at 1:00 PM on a shortened day. The less time is left, the faster everything on this page can change.',
   },
   gammaByStrike: {
     title: 'Gamma by strike',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NOW, OPEN, dealerMap } from '@/test/flow';
 import {
-  bracket, dollars, expectedMove, fieldColour, fieldPixels, fullColour, gammaAt, hedgeAt, hedgeProfile, isOver, readAhead, readMap, readNow, readPast, trialMove, viewFor, zeroLine,
+  bracket, dollars, expectedMove, fieldColour, fieldPixels, fullColour, gammaAt, hedgeAt, hedgeProfile, readAhead, readMap, readNow, readPast, trialMove, viewFor, zeroLine,
 } from './dealerMap';
 
 const HOUR = 3_600_000;
@@ -77,14 +77,21 @@ describe('the map in words', () => {
 
   it('does not call an old capture now', () => {
     expect(readNow(field, true).lead).toBe('This was the last capture of the session, from 12:30 PM.');
-    const over = readMap(dealerMap({ now: dealerMap().closes_at }));
-    expect(isOver(over)).toBe(true);
-    expect(readNow(over, true).lead).toBe('This session is over.');
+    expect(readNow(readMap(dealerMap({ now: dealerMap().closes_at })), true).lead).toBe('This session is over.');
+  });
+
+  it('calls the session over at the close, or once it has closed after its last capture', () => {
+    const late = dealerMap({ now: new Date(field.closes - 2 * 60_000).toISOString() });
+    expect(readMap(late).over).toBe(false);
+    expect(readNow(readMap(late)).lead).toMatch(/at this price/);
+    expect(readMap(late, true).over).toBe(true);
+    expect(readMap(dealerMap({ now: dealerMap().closes_at })).over).toBe(true);
   });
 
   it('reads a point ahead, and says which way the trades lean', () => {
     expect(readAhead(field, NOW, 7280)).toEqual({ lead: '7,280 now:', detail: 'dealers would sell about $200M. That pushes the move along.' });
-    expect(readAhead(field, NOW + HOUR, 7302)).toEqual({ lead: '7,302 by 1:30 PM:', detail: 'dealers would have sold about $20M. That comes from time alone.' });
+    expect(readAhead(field, NOW + HOUR, 7302)).toEqual({ lead: '7,302 by 1:30 PM:', detail: 'dealers would have sold about $20M. That is mostly from time passing.' });
+    expect(readAhead(field, NOW, 7302).detail).toBe('dealers would buy about $20M. That pushes the move along.');
     expect(readAhead(field, NOW + 3 * HOUR, 7306).detail).toBe('dealers would have sold about $60M. That leans against the move.');
     expect(readAhead(field, NOW, 7300).detail).toMatch(/next to nothing/);
   });

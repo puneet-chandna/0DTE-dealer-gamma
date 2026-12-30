@@ -116,7 +116,7 @@ def map_times(opens: datetime, closes: datetime, now: datetime) -> list[datetime
     while moment < closes:
         times.append(moment)
         moment += COLUMN if moment < closes - FINE_FROM else FINE_COLUMN
-    if opens < now < times[-1]:
+    if opens < now < closes:
         times = sorted({*times, now})
     return times
 

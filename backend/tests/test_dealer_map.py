@@ -111,3 +111,12 @@ def test_too_little_of_a_chain_gives_no_book():
     assert Book.from_chain(pd.DataFrame(), CALCULATOR) is None
     assert Book.from_chain(chain().head(6), CALCULATOR) is None
     assert Book.from_chain(chain().query("type == 'call'"), CALCULATOR) is None
+
+
+@pytest.mark.parametrize("seconds", [59 * 60, 59 * 60 + 55])
+def test_the_last_minute_is_priced_at_its_own_time(seconds):
+    now = CLOSE - timedelta(hours=1) + timedelta(seconds=seconds)
+    result = price(chain(), now)
+    expected = CALCULATOR.calculate_gex_from_chain(chain(), SPOT, now).net_gex
+    assert result["net_gex"] == pytest.approx(expected, rel=1e-6)
+    assert result["times"][result["first_ahead"]] == now

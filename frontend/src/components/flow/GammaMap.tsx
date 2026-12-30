@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type P
 import { Hint } from '@/components/ui/Hint';
 import { useElementSize } from '@/hooks/useElementSize';
 import {
-  clockAt, dollars, expectedMove, fieldColour, fieldPixels, hedgeAt, hedgeProfile, isOver, readAhead, readNow, readPast, viewFor, zeroLine,
+  clockAt, dollars, expectedMove, fieldColour, fieldPixels, hedgeAt, hedgeProfile, readAhead, readNow, readPast, viewFor, zeroLine,
   type DealerField,
 } from '@/lib/dealerMap';
 import { GLOSSARY } from '@/lib/glossary';
@@ -82,7 +82,7 @@ export function GammaMap({ field, path, compact = false, ended = false }: GammaM
   const [aim, setAim] = useState<Aim | null>(null);
   const said = useId();
 
-  const over = isOver(field);
+  const { over } = field;
   const view = useMemo(() => viewFor(field, wholeDay), [field, wholeDay]);
   const [from, to] = view;
   const [bottomPrice, topPrice] = [field.prices[0], field.prices[field.prices.length - 1]];

@@ -476,7 +476,7 @@
           [void]$out.Append("`n")
         }
         if ($roomy -or $footer) { [void]$out.Append("`n") }
-        while ($says.Length -gt $columns - 9) { $says = $says -replace ' *[^ ]*$', '' } # A line that wraps would push the picture up.
+        while ($says -and $says.Length -gt $columns - 9) { $says = $says -replace ' *[^ ]*$', '' } # A line that wraps would push the picture up.
         $words = $says; if ($detail -and $says.Length + $detail.Length + 12 -le $columns) { $words += "$esc[2m   $detail$esc[22m" }
         [void]$out.Append("`r  $esc[1m$('{0,3}' -f [int][Math]::Floor($shown * 100 + 0.0001))%$esc[22m  $words$esc[K`n$esc[?2026l")
         $screen.Write($out.ToString()); $screen.Flush(); [void]$out.Clear(); $drawn = $true
@@ -559,8 +559,10 @@
 
   try { Install-Rehedge }
   catch {
+    # A locked-down PowerShell can't say how it was started, and an error of its own tells whoever did.
+    if ("$($ExecutionContext.SessionState.LanguageMode)" -ne 'FullLanguage') { throw }
     Write-Host "`n  Error: $($_.Exception.Message)`n" -ForegroundColor Red
     # Leaves an open PowerShell alone, but tells whatever started one just for this.
-    if ("$($ExecutionContext.SessionState.LanguageMode)" -eq 'FullLanguage' -and [Environment]::CommandLine -match '\s[-/]c(ommand)?\s' -and [Environment]::CommandLine -notmatch '\s[-/]noe') { exit 1 }
+    if ([Environment]::CommandLine -match '\s[-/](c(ommand)?|f(ile)?)\s' -and [Environment]::CommandLine -notmatch '\s[-/]noe') { exit 1 }
   }
 }

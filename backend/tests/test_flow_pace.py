@@ -107,3 +107,9 @@ def test_expected_pace_lines_up_with_the_day_and_skips_what_it_cannot_know():
     assert fit["expected"][-1] > 0
     # 75 minutes of the last two hours are known: the other 45 are the gap
     assert fit["fitted_minutes"] == pytest.approx(75, abs=1)
+
+
+@pytest.mark.parametrize("length", [3.0, 4.0, 5.0])
+def test_the_pace_now_is_known_when_captures_are_far_apart(length):
+    fit = fit_pace(np.append(np.full(30, 50.0), 80.0), np.append(np.ones(30), length))
+    assert fit["now"] == 80

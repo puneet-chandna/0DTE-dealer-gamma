@@ -49,6 +49,7 @@ function Still({ data }: { data: GEXSnapshot | null }) {
         <dt><Hint about={GLOSSARY.timePasses}>30 minutes pass</Hint></dt><dd><Figure>{formatGEX(still.charm_flow)}</Figure></dd>
         <dt><Hint about={GLOSSARY.volatilityFalls}>Volatility falls 1 pt</Hint></dt><dd><Figure>{formatGEX(still.vanna_flow)}</Figure></dd>
       </dl>
+      {Boolean(data.metrics.advanced_analytics_synthetic) && <p className="muted small">Made by the demo, not from this capture.</p>}
     </>}
     <p><Link href="/dealer-flows" className="textlink">See all dealer flows</Link></p>
   </section>;

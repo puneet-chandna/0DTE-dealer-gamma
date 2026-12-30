@@ -117,3 +117,24 @@ async def test_a_source_that_fails_is_asked_again_and_reported_when_nothing_is_s
         await ask(closed)
     with pytest.raises(RuntimeError, match="market is closed"):
         await ask(closed)
+
+
+async def test_a_source_that_cannot_be_reached_is_asked_again_after_a_minute(closed, monkeypatch):
+    closed["saved"] = None
+    clock = [1000.0]
+    monkeypatch.setattr(gex, "monotonic", lambda: clock[0])
+
+    async def unreachable(symbol, provider=None):
+        closed["asked"] += 1
+        raise ConnectionError("no network")
+
+    works = gex._get_live_gex_snapshot
+    monkeypatch.setattr(gex, "_get_live_gex_snapshot", unreachable)
+    for _ in range(3):
+        with pytest.raises(ConnectionError, match="no network"):
+            await ask(closed)
+    assert closed["asked"] == 1
+
+    monkeypatch.setattr(gex, "_get_live_gex_snapshot", works)
+    clock[0] += gex.FAILURE_STANDS_SECONDS
+    assert (await ask(closed))["spot_price"] == 7300

@@ -251,9 +251,9 @@ export const analyticsAPI = {
 
 export const flowAPI = {
   getMap: async (options?: ProviderRequestOptions) =>
-    (await api.get<DealerMapResponse>('/api/flow/map', { params: withRequestParams({}, options) })).data,
+    (await api.get<DealerMapResponse>('/api/flow/map', { params: withRequestParams({ symbol: options?.symbol ?? 'SPX' }, options) })).data,
   getActivity: async (options?: ProviderRequestOptions) =>
-    (await api.get<ActivityResponse>('/api/flow/activity', { params: withRequestParams({}, options) })).data,
+    (await api.get<ActivityResponse>('/api/flow/activity', { params: withRequestParams({ symbol: options?.symbol ?? 'SPX' }, options) })).data,
 };
 
 export const websocketAPI = {
