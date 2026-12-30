@@ -11,6 +11,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from typing import Any, TypeVar
 
+from app.core.base_provider import SymbolNotFoundError
 from app.core.constants import (
     ANALYTICS_CACHE_TTL,
     GEX_CACHE_TTL,
@@ -45,6 +46,8 @@ class GEXCache:
         self._last_spot_price: float | None = None
         self._last_spot_prices: dict[str, float] = {}
         self._inflight: dict[str, tuple[asyncio.Future, int]] = {}
+        # Whether each provider's last options request worked. Reported by /health.
+        self.provider_working: dict[str, bool] = {}
 
         # TTL configuration by key prefix
         self._ttl_config: dict[str, timedelta] = {
@@ -148,14 +151,31 @@ class GEXCache:
             else:
                 self._inflight[key] = (task, waiters - 1)
 
-    async def fetch_gex_chain(self, client, symbol: str = "SPX"):
+    async def fetch_gex_chain(
+        self, client, symbol: str = "SPX", timeout: float | None = None
+    ):
         """Coalesce all GEX producers without sharing their calculation or persistence."""
         symbol = self._normalize_symbol(symbol)
         session_date = get_current_trading_date().isoformat()
-        return await self.fetch_once(
-            f"fetch:gex:{symbol}:{client.provider_name}:{session_date}",
-            lambda: client.get_options_chain_for_gex(underlying=symbol),
-        )
+
+        try:
+            chain = await asyncio.wait_for(
+                self.fetch_once(
+                    f"fetch:gex:{symbol}:{client.provider_name}:{session_date}",
+                    lambda: client.get_options_chain_for_gex(underlying=symbol),
+                ),
+                timeout,
+            )
+        except Exception as error:
+            self.note_provider_failure(client.provider_name, error)
+            raise
+        self.provider_working[client.provider_name] = True
+        return chain
+
+    def note_provider_failure(self, provider: str, error: Exception) -> None:
+        """Remember for /health that a provider failed. Not knowing a symbol is an answer."""
+        if not isinstance(error, SymbolNotFoundError):
+            self.provider_working[provider] = False
 
     def is_stale(self, key: str) -> bool:
         """Check if cache entry is stale (beyond TTL).

@@ -16,8 +16,9 @@ from app.core.advanced_analytics import enrich_snapshot_with_advanced_analytics
 from app.core.analytics import VolatilityAnalyzer
 from app.core.charm_vanna_calculator import CharmVannaCalculator
 from app.core.constants import LONG_GAMMA_THRESHOLD, SHORT_GAMMA_THRESHOLD
-from app.core.data_acquisition import get_current_trading_date
+from app.core.data_acquisition import get_current_trading_date, minutes_to_close
 from app.core.gex_calculator import GEXCalculator
+from app.core.market_calendar import is_trading_day, previous_trading_day, session_close
 from app.core.provenance import data_provenance
 from app.core.technical_indicators import TechnicalIndicatorEngine
 from app.models.schemas import AdvancedAnalytics, CharmVannaSnapshot, GEXSnapshot
@@ -56,7 +57,7 @@ RESAMPLE_RULES = {
     "15m": "15min",
     "1h": "1h",
     "1d": "1D",
-    "1wk": "1W",
+    "1wk": "W-MON",
 }
 
 
@@ -85,15 +86,15 @@ class DemoDataService:
         anchor_snapshot: GEXSnapshot | None = None,
         provider: str = "demo",
     ) -> GEXSnapshot:
-        """Return the current synthetic snapshot for the active 5-second bucket."""
+        """Return the synthetic snapshot for this minute, or the last one while the market is closed."""
         normalized_now = self._normalize_now(now)
-        session = self._resolve_session(
-            symbol,
-            get_current_trading_date(normalized_now),
-            anchor_snapshot=anchor_snapshot,
-        )
+        trading_date = get_current_trading_date(normalized_now)
+        session = self._resolve_session(symbol, trading_date, anchor_snapshot=anchor_snapshot)
         bucket_index = int(normalized_now.timestamp()) // WEBSOCKET_BUCKET_SECONDS
-        row_index = bucket_index % len(session.gex_data)
+        # The same row the history ends with, so the price on screen is the end of its line.
+        row_index = self._session_row_index(
+            pd.Timestamp(self._latest_minute(trading_date, normalized_now))
+        )
         snapshot = self._snapshot_from_session_row(
             session=session,
             row_index=row_index,
@@ -116,17 +117,25 @@ class DemoDataService:
         end_date: date,
         interval: str = "1min",
         anchor_snapshot: GEXSnapshot | None = None,
+        now: datetime | None = None,
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
-        """Return aligned price and GEX data across the requested date range."""
-        sessions = [
-            self._resolve_session(symbol, trading_date, anchor_snapshot=anchor_snapshot)
-            for trading_date in self._iter_trading_dates(start_date, end_date)
-        ]
-        if not sessions:
-            sessions = [self._resolve_session(symbol, start_date, anchor_snapshot=anchor_snapshot)]
+        """Return aligned price and GEX data across the requested date range.
 
-        price_frames = [session.price_data for session in sessions]
-        gex_frames = [session.gex_data for session in sessions]
+        Nothing is later than the current time. A range without a session that has opened gets the
+        last session before it, under that session's own date.
+        """
+        normalized_now = self._normalize_now(now)
+        last_opened = get_current_trading_date(normalized_now)
+        trading_dates = list(self._iter_trading_dates(start_date, min(end_date, last_opened)))
+        if not trading_dates:
+            trading_dates = [min(last_opened, previous_trading_day(start_date))]
+
+        price_frames, gex_frames = [], []
+        for trading_date in trading_dates:
+            session = self._resolve_session(symbol, trading_date, anchor_snapshot=anchor_snapshot)
+            end = self._latest_minute(trading_date, normalized_now)
+            price_frames.append(session.price_data.loc[:end])
+            gex_frames.append(session.gex_data.loc[:end])
 
         price_data = pd.concat(price_frames).sort_index()
         gex_data = pd.concat(gex_frames).sort_index()
@@ -147,6 +156,7 @@ class DemoDataService:
         end_date: date,
         interval: str,
         anchor_snapshot: GEXSnapshot | None = None,
+        now: datetime | None = None,
     ) -> list[GEXSnapshot]:
         """Build historical snapshots for charts and replay views."""
         _, gex_data = self.get_time_series(
@@ -155,6 +165,7 @@ class DemoDataService:
             end_date,
             interval,
             anchor_snapshot=anchor_snapshot,
+            now=now,
         )
 
         snapshots: list[GEXSnapshot] = []
@@ -282,6 +293,7 @@ class DemoDataService:
             end_date,
             interval,
             anchor_snapshot=anchor_snapshot,
+            now=now,
         )
         indicator_list = [indicator.strip().upper() for indicator in indicators if indicator.strip()]
         if not indicator_list:
@@ -480,9 +492,7 @@ class DemoDataService:
         strike_step = session.strike_step
         center = round(spot / strike_step) * strike_step
         offsets = np.arange(-8, 9, dtype=float)
-        expiration = datetime.combine(session.trading_date, time(16, 0), tzinfo=ET).astimezone(
-            UTC
-        )
+        expiration = session_close(session.trading_date).astimezone(UTC)
 
         records: list[dict[str, float | str]] = []
         for offset in offsets:
@@ -584,13 +594,25 @@ class DemoDataService:
         # anchored to a large net GEX into one constant.
         gex_data["net_gex"] = gex_data["net_gex"] + (eff_net - net_mean)
 
-        base_call_abs = np.abs(base_session.gex_data["total_call_gex"].to_numpy())
-        call_mean_abs = float(base_call_abs.mean())
-        eff_call = anchor_total_call_gex if anchor_total_call_gex is not None else call_mean_abs
-        target_call_abs = max(abs(eff_call), abs(eff_net) * 0.55, 8.5e8)
-        call_scale = target_call_abs / max(float(base_call_abs.mean()), 1.0)
-        gex_data["total_call_gex"] = -np.maximum(base_call_abs * call_scale, 1.0)
-        gex_data["total_put_gex"] = gex_data["net_gex"] - gex_data["total_call_gex"]
+        # Keep each minute's shape, sized so the day's average matches the anchored side.
+        smaller_side = np.minimum(
+            base_session.gex_data["total_call_gex"], -base_session.gex_data["total_put_gex"]
+        )
+        positive_net = gex_data["net_gex"].clip(lower=0.0)
+        negative_net = gex_data["net_gex"].clip(upper=0.0)
+        if anchor_total_call_gex is not None:
+            target_side = abs(anchor_total_call_gex) - float(positive_net.mean())
+        elif anchor_total_put_gex is not None:
+            target_side = abs(anchor_total_put_gex) + float(negative_net.mean())
+        else:
+            target_side = -1.0
+        # Without a reading to match, or with one that contradicts net GEX, keep both sides visible.
+        if target_side < -0.5:
+            target_side = max(float(smaller_side.mean()), abs(eff_net) * 0.05)
+        target_side = max(target_side, 0.0)
+        side = smaller_side * (target_side / float(smaller_side.mean()))
+        gex_data["total_call_gex"] = side + positive_net
+        gex_data["total_put_gex"] = negative_net - side
 
         zero_gamma_offset = (
             base_session.gex_data["zero_gamma_level"] - base_session.gex_data["spot_price"]
@@ -601,11 +623,6 @@ class DemoDataService:
         else:
             offset_shift = 0.0
         gex_data["zero_gamma_level"] = gex_data["spot_price"] + zero_gamma_offset + offset_shift
-
-        if anchor_total_put_gex is not None:
-            put_adjustment = anchor_total_put_gex - float(gex_data["total_put_gex"].mean())
-            gex_data["total_put_gex"] = gex_data["total_put_gex"] + put_adjustment
-            gex_data["total_call_gex"] = gex_data["net_gex"] - gex_data["total_put_gex"]
 
         return DemoSession(
             symbol=base_session.symbol,
@@ -655,6 +672,7 @@ class DemoDataService:
             dominant_strike=float(dominant_strike),
             metrics={
                 "regime_code": regime_code,
+                "minutes_to_close": minutes_to_close(timestamp),
                 "gex_imbalance": abs(total_call_gex) / max(abs(total_put_gex), 1.0),
                 "is_demo_data": 1.0,
                 "is_synthetic_data": True,
@@ -737,7 +755,7 @@ class DemoDataService:
         rule: str,
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         price_resampled = (
-            price_data.resample(rule)
+            price_data.resample(rule, closed="left", label="left")
             .agg(
                 {
                     "open": "first",
@@ -751,7 +769,7 @@ class DemoDataService:
         )
 
         gex_resampled = (
-            gex_data.resample(rule)
+            gex_data.resample(rule, closed="left", label="left")
             .agg(
                 {
                     "spot_price": "last",
@@ -776,9 +794,14 @@ class DemoDataService:
     def _iter_trading_dates(start_date: date, end_date: date) -> Iterable[date]:
         current = start_date
         while current <= end_date:
-            if current.weekday() < 5:
+            if is_trading_day(current):
                 yield current
             current += timedelta(days=1)
+
+    @staticmethod
+    def _latest_minute(trading_date: date, now: datetime) -> datetime:
+        """Return now, or the session's last minute when it has closed."""
+        return min(now, session_close(trading_date) - timedelta(minutes=1))
 
     @staticmethod
     def _normalize_now(now: datetime | None) -> datetime:
@@ -831,8 +854,9 @@ class DemoDataService:
         gex_shock = np.cos(np.linspace(0.0, 10 * np.pi, SESSION_MINUTES) + rng.uniform(-0.8, 0.8)) * 3.2e8
         gex_bias = rng.uniform(-1.2e9, 1.1e9)
         net_gex = np.clip(gex_bias + gex_wave + gex_shock - normalized_move * 1.8e9, -3.2e9, 2.4e9)
-        call_abs = np.abs(net_gex) * 0.55 + rng.uniform(8.5e8, 1.45e9, SESSION_MINUTES)
-        total_call_gex = -call_abs
+        # The smaller side of the book. Calls add to net GEX and puts take away from it.
+        smaller_side = np.abs(net_gex) * 0.55 + rng.uniform(8.5e8, 1.45e9, SESSION_MINUTES)
+        total_call_gex = smaller_side + np.maximum(net_gex, 0.0)
         total_put_gex = net_gex - total_call_gex
         zero_gamma_level = close + np.tanh(-net_gex / 1.4e9) * 14 + np.sin(minutes / 17) * 2.5
 

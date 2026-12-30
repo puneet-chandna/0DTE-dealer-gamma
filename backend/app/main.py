@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app.api.rate_limit import RateLimitMiddleware
 from app.api.routes import analytics, data, gex
 from app.api.websocket import router as ws_router
 from app.config import get_settings
@@ -56,6 +57,11 @@ app = FastAPI(
     redoc_url="/redoc" if settings.is_development else None,
 )
 
+# The installed app serves one person on their own computer, so only a shared server has a limit.
+# Added before CORS, so that a refusal still carries the headers a browser needs to read it.
+if settings.api_rate_limit and not settings.web_dir:
+    app.add_middleware(RateLimitMiddleware, per_minute=settings.api_rate_limit)
+
 # CORS Middleware
 app.add_middleware(
     CORSMiddleware,
@@ -80,20 +86,23 @@ async def health_check() -> dict:
     Returns detailed health status including:
     - API status
     - Environment
-    - Data source (YFinance — free, no API key required)
+    - Data source in use, and whether its last options request worked
     - Cache status
     """
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
+    from app.core.provider_registry import ProviderRegistry
     from app.services.cache import get_cache
 
+    provider = ProviderRegistry.resolve_provider_name(default_provider=settings.data_provider)
+    working = None
     eastern_time = ZoneInfo("America/New_York")
     now = datetime.now(eastern_time)
 
     # Get cache instance and status
     try:
-        get_cache()
+        working = get_cache().provider_working.get(provider)
         cache_status = "healthy"
     except Exception:
         cache_status = "not_initialized"
@@ -106,7 +115,8 @@ async def health_check() -> dict:
         "timestamp": now.isoformat(),
         "checks": {
             "api": "healthy",
-            "data_source": "yfinance (free)",
+            "data_source": provider,
+            "data_source_status": {True: "healthy", False: "failing", None: "not_checked"}[working],
             "cache": cache_status,
         },
     }

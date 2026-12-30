@@ -8,9 +8,20 @@ Complete REST API and WebSocket documentation for the 0DTE GEX Backend.
 
 ## Authentication
 
-Currently, the API does not require authentication. All endpoints are public.
+The HTTP API has no login. All endpoints are public.
 
-> **Note:** WebSocket authentication can be enabled via `WS_AUTH_ENABLED=true` environment variable.
+The WebSocket stream needs a secret when `WS_AUTH_ENABLED=true` and `WS_AUTH_SECRET` are set. Send it as
+`Authorization: Bearer <secret>`. Browsers can't add that header, so the web page then gets its data by
+polling, unless a proxy in front of the server adds the header.
+
+## Limits
+
+- Each client address can make `API_RATE_LIMIT` requests to `/api/` per minute (300 by default, 0 for
+  no limit). After that the answer is 429 with a `Retry-After` header. The installed app has no limit.
+- The stream accepts `WS_MAX_CONNECTIONS` connections (100 by default), and browsers only from the same
+  address or one listed in `CORS_ORIGINS`.
+- Text that can't be a symbol gets a 400. A symbol the data source doesn't know gets a 404, and is not
+  looked up again for five minutes.
 
 ---
 
@@ -291,11 +302,14 @@ Get current market status. Does not require API key.
   "is_open": true,
   "status": "open",
   "next_open": null,
+  "minutes_to_close": 330,
   "current_time_et": "2026-01-30T10:30:00-05:00"
 }
 ```
 
-**Status Values:** `open`, `pre_market`, `after_hours`, `closed_weekend`
+**Status Values:** `open`, `pre_market`, `after_hours`, `closed_weekend`, `closed_holiday`
+
+`minutes_to_close` counts down to the close, which is 1:00 PM on early-close days. It is 0 when the market is closed.
 
 ---
 
@@ -331,7 +345,7 @@ Get list of all supported dynamic data providers and the active default.
 Get current 0DTE options chain. Supports different API sources dynamically.
 
 Default requests use the effective trading session in their cache key. Before
-09:30 ET this is the previous weekday; providers may resolve a later available
+09:30 ET this is the previous trading day; providers may resolve a later available
 expiry. An expired resolved default chain cannot be reused after the session
 advances. Explicit `expiration` requests retain their separate dated keys.
 
@@ -475,11 +489,16 @@ Health check endpoint for monitoring.
   "timestamp": "2026-01-30T10:30:00-05:00",
   "checks": {
     "api": "healthy",
-    "data_provider": "yfinance",
+    "data_source": "yfinance",
+    "data_source_status": "healthy",
     "cache": "healthy"
   }
 }
 ```
+
+`data_source_status` describes the last options request to the configured provider: `healthy`,
+`failing`, or `not_checked` when there has been none. It does not change `status`, which is about
+this server.
 
 ---
 

@@ -26,10 +26,10 @@ PUT_IV_CORRUPTED_FLAG = "put_iv_corrupted"
 
 PROVIDER_REPLAY_SANITY_RULES: dict[str, dict[str, float]] = {
     "yfinance": {
-        "hard_max_abs_net_gex": 250_000_000_000.0,
-        "hard_max_gross_gex": 300_000_000_000.0,
-        "max_abs_net_gex": 75_000_000_000.0,
-        "max_gross_gex": 90_000_000_000.0,
+        "hard_max_abs_net_gex": 25_000_000_000.0,
+        "hard_max_gross_gex": 30_000_000_000.0,
+        "max_abs_net_gex": 7_500_000_000.0,
+        "max_gross_gex": 9_000_000_000.0,
         "max_near_spot_dominant_share": 0.75,
         "max_call_put_imbalance_ratio": 20.0,
         "min_near_spot_strikes": 1.0,

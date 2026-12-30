@@ -108,7 +108,6 @@ export default function BacktestPage() {
     if (!demoModeEnabled) { demoStarted.current = false; return; }
     if (!validDates || demoStarted.current || submitted) return;
     demoStarted.current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one automatic run when demo mode turns on
     setSubmitted(params);
   }, [demoModeEnabled, params, submitted, validDates]);
 

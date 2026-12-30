@@ -200,7 +200,9 @@ Live snapshot values (yfinance run): net GEX ≈ −3.555e10, zero-gamma ≈ 615
 
 When `provider=yfinance`, `YFinanceClient` fetches **SPY** options and scales
 by `SPY_TO_SPX_RATIO = 10.0`: spot price, strikes, bid, and ask are all
-SPY×10 approximations of SPX — not real SPX quotes. Greeks (`has_greeks`) are
+SPY×10 approximations of SPX — not real SPX quotes. Each contract then counts as
+10 shares instead of 100 (`contract_multiplier`), so dollar GEX, charm and vanna
+stay equal to SPY's. Greeks (`has_greeks`) are
 **false** for yfinance; all Greeks are computed locally by the vectorized
 Black-Scholes engine. Tradier can fetch SPX/SPXW chains directly and use
 provider-supplied Greeks when available.

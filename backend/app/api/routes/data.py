@@ -3,13 +3,14 @@
 Provides access to options chain data, spot prices, and market status.
 """
 
+import asyncio
 import logging
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.dependencies import validate_provider_query
+from app.api.dependencies import provider_error_status, validate_provider_query
 from app.core import (
     ProviderRegistry,
     get_current_trading_date,
@@ -67,6 +68,7 @@ async def get_market_status_endpoint() -> MarketStatusResponse:
         is_open=status["is_open"],
         status=status["status"],
         next_open=status.get("next_open"),
+        minutes_to_close=status["minutes_to_close"],
         current_time_et=status["current_time_et"],
     )
 
@@ -139,16 +141,21 @@ async def get_options_chain(
 
         # Fetch the full snapshot for the requested expiration, not the
         # provider's filtered GEX subset.
-        options_df = await cache.fetch_once(
-            f"fetch:{cache_key}",
-            lambda: client.get_options_chain_snapshot(
-                underlying=symbol, expiration_date=expiration_date,
-            ),
-        )
-        spot_price = await cache.fetch_once(
-            f"fetch:spot:{symbol}:{client.provider_name}",
-            lambda: client.get_spot_price(symbol=symbol),
-        )
+        try:
+            options_df = await cache.fetch_once(
+                f"fetch:{cache_key}",
+                lambda: client.get_options_chain_snapshot(
+                    underlying=symbol, expiration_date=expiration_date,
+                ),
+            )
+            spot_price = await cache.fetch_once(
+                f"fetch:spot:{symbol}:{client.provider_name}",
+                lambda: client.get_spot_price(symbol=symbol),
+            )
+        except Exception as error:
+            cache.note_provider_failure(client.provider_name, error)
+            raise
+        cache.provider_working[client.provider_name] = True
 
         # Convert DataFrame to list of dicts
         options_list = []
@@ -210,7 +217,7 @@ async def get_options_chain(
             return OptionsChainResponse(**_with_freshness(stale, is_stale=True))
 
         raise HTTPException(
-            status_code=503,
+            status_code=provider_error_status(e),
             detail=f"Unable to fetch options chain: {str(e)}",
         )
 
@@ -270,7 +277,7 @@ async def get_spot_price(
             return _with_freshness(stale, is_stale=True)
 
         raise HTTPException(
-            status_code=503,
+            status_code=provider_error_status(e),
             detail=f"Unable to fetch spot price: {str(e)}",
         )
 
@@ -287,4 +294,8 @@ async def get_risk_free_rate() -> dict:
     from app.core.rate_provider import get_rate_provider
 
     provider = get_rate_provider()
+    # One thread waits for FRED however many people ask, so the others stay free for market data.
+    await get_cache().fetch_once(
+        "fetch:risk-free-rate", lambda: asyncio.to_thread(provider.refresh)
+    )
     return provider.get_rate_info()

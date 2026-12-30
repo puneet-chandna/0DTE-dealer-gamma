@@ -86,7 +86,6 @@ describe('qualified static model panels', () => {
     expect(screen.getByText(/volatility stays fixed and the option stays at the money/i)).toBeInTheDocument();
     expect(screen.getByText(/capture time, mar 30, 2026 3:30 pm et/i)).toBeInTheDocument();
     expect(screen.getByText('3.61×')).toBeInTheDocument();
-    expect(screen.getByText(/9:30 to 4:00 hours are assumed/i)).toBeInTheDocument();
     expect(screen.queryByText(/danger|critical|stable|dies to zero/i)).not.toBeInTheDocument();
     expect(container.querySelector('animate')).toBeNull();
   });
@@ -107,6 +106,12 @@ describe('qualified static model panels', () => {
     render(<GammaDecayClock data={{ ...snapshot, timestamp }} />);
     expect(screen.getByText(/outside regular hours/i)).toBeInTheDocument();
     expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
+  });
+
+  it('counts down to the early close the server reports', () => {
+    render(<GammaDecayClock data={{ ...snapshot, timestamp: '2026-11-27T17:00:00Z', metrics: { ...snapshot.metrics, minutes_to_close: 60 } }} />);
+    expect(screen.getByText('1h 0m')).toBeInTheDocument();
+    expect(screen.getByText('1.87×')).toBeInTheDocument();
   });
 
   it('does not report zero gamma at or after the assumed close', () => {

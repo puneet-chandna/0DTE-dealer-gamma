@@ -7,7 +7,7 @@ import { HedgingCascadeSimulator, Headline, HiddenFlowsPanel, Sidebar } from '@/
 import { isProxySnapshot, isSyntheticSnapshot } from '@/components/ui/DataContext';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useTechnicalIndicators } from '@/hooks/useAnalyticsData';
-import { useDashboardData, useIntradayTimeSeries } from '@/hooks/useDashboardData';
+import { useDashboardData, useIntradayTimeSeries, type TimeSeriesPoint } from '@/hooks/useDashboardData';
 import { WIDE_SCREEN, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRefresh } from '@/hooks/useRefresh';
 import { easternMinutes, joinPricePath, type TimedValue } from '@/lib/ladder';
@@ -42,6 +42,14 @@ function endAtCapture(points: TimedValue[], snapshot: GEXSnapshot | null, value:
   return [...points.filter((point) => point.minutes < minutes), { minutes, value }].sort((a, b) => a.minutes - b.minutes);
 }
 
+/** The day of the history, when it is an earlier session than the capture. Demo data has one while the market is closed. */
+function earlierSession(points: TimeSeriesPoint[], snapshot: GEXSnapshot | null): string | null {
+  const last = points.at(-1);
+  if (!last || !snapshot) return null;
+  const day = getCurrentMarketDateString(new Date(last.timestamp));
+  return day < getCurrentMarketDateString(new Date(snapshot.timestamp)) ? day : null;
+}
+
 export default function DashboardPage() {
   const { gexData, isLoading, isStale, error, lastUpdateTime } = useDashboardData();
   const { timeSeries } = useIntradayTimeSeries(gexData, lastUpdateTime);
@@ -53,16 +61,18 @@ export default function DashboardPage() {
   const refresh = useRefresh();
 
   const strikes = useMemo(() => Object.entries(gexData?.gex_by_strike ?? {}).map(([strike, gex]) => ({ strike: Number(strike), gex: Number(gex) })), [gexData]);
+  const earlier = earlierSession(timeSeries, gexData);
   const { path, netGex } = useMemo(() => {
+    const finish = (points: TimedValue[], value: number | undefined) => earlier ? points : endAtCapture(points, gexData, value);
     const timed = (pick: (point: (typeof timeSeries)[number]) => number) => timeSeries.flatMap((point) => {
       const minutes = easternMinutes(point.timestamp);
       return minutes === null ? [] : [{ minutes, value: pick(point) }];
     });
     return {
-      path: joinPricePath(wantsBars ? barCloses(bars?.data, gexData) : [], endAtCapture(timed((point) => point.spotPrice), gexData, gexData?.spot_price), gexData?.spot_price ?? 0, PROXY_RATIO),
-      netGex: endAtCapture(timed((point) => point.netGex), gexData, gexData?.net_gex),
+      path: joinPricePath(wantsBars ? barCloses(bars?.data, gexData) : [], finish(timed((point) => point.spotPrice), gexData?.spot_price), gexData?.spot_price ?? 0, PROXY_RATIO),
+      netGex: finish(timed((point) => point.netGex), gexData?.net_gex),
     };
-  }, [bars, gexData, timeSeries, wantsBars]);
+  }, [bars, earlier, gexData, timeSeries, wantsBars]);
   const zeroGamma = gexData && hasZeroGammaCrossing(gexData) ? gexData.zero_gamma_level : null;
 
   const empty = gexData ? undefined
@@ -73,7 +83,7 @@ export default function DashboardPage() {
     <Headline snapshot={gexData} isStale={isStale} error={error} />
     <div className="panes dash" data-readings={isSidebarOpen ? 'open' : 'closed'}>
       <ChartErrorBoundary chartName="The price chart">
-        <PriceLadder strikes={strikes} spot={gexData?.spot_price ?? 0} zeroGamma={zeroGamma} path={path} netGex={netGex} range={range} onRangeChange={setRange} empty={empty} />
+        <PriceLadder strikes={strikes} spot={gexData?.spot_price ?? 0} zeroGamma={zeroGamma} path={path} netGex={netGex} day={earlier} range={range} onRangeChange={setRange} empty={empty} />
       </ChartErrorBoundary>
       {wide && gexData && <section className="pane stack beside" aria-label="Models">
         <h2>Would hedging add to a move or absorb it?</h2>

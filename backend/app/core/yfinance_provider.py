@@ -11,17 +11,25 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
+from yfinance.exceptions import YFTickerMissingError
 
-from app.core.base_provider import DataProvider, optional_market_number
-from app.core.constants import STRIKE_RANGE_PERCENT
+from app.core.base_provider import (
+    DataProvider,
+    SymbolNotFoundError,
+    UnknownSymbols,
+    optional_market_number,
+)
+from app.core.constants import CONTRACT_MULTIPLIER, STRIKE_RANGE_PERCENT
 from app.core.data_acquisition import (
     RateLimiter,
     get_current_trading_date,
 )
+from app.core.market_calendar import session_close
 from app.core.provenance import source_timestamp
 from app.core.quote_volatility import IMPLIED_VOL_METHOD, volatility_from_quotes
 
 logger = logging.getLogger(__name__)
+
 
 # Eastern Time timezone
 ET = ZoneInfo("America/New_York")
@@ -66,6 +74,7 @@ class YFinanceClient(DataProvider):
             use_spy_as_proxy: If True, use SPY options as proxy for SPX.
         """
         self._rate_limiter = RateLimiter(calls_per_minute=calls_per_minute)
+        self._unknown_symbols = UnknownSymbols()
         self.use_spy_as_proxy = use_spy_as_proxy
 
         logger.info(
@@ -97,6 +106,40 @@ class YFinanceClient(DataProvider):
             return "SPY"
         return underlying.upper()
 
+    def _latest_price(self, ticker: yf.Ticker, symbol: str) -> float | None:
+        """Read the last price, or None for a symbol Yahoo does not list. Runs in a thread."""
+        try:
+            info = ticker.fast_info  # Each value is downloaded when it is read.
+            price = info.get("lastPrice") or info.get("regularMarketPrice")
+        except KeyError:  # What yfinance raises when Yahoo sends no quote.
+            price = None
+        if price is not None:
+            return float(price)
+
+        try:
+            bars = self._history(ticker, symbol, period="1d")
+        except SymbolNotFoundError:
+            return None
+        if bars.empty:
+            raise ValueError("Yahoo sent no price")
+        return float(bars["Close"].iloc[-1])
+
+    def _history(self, ticker: yf.Ticker, symbol: str, **span: str) -> pd.DataFrame:
+        try:
+            return ticker.history(raise_errors=True, **span)
+        except YFTickerMissingError as error:
+            # yfinance raises this when Yahoo is down too, so only Yahoo's own words count.
+            if "symbol may be delisted" not in str(error):
+                raise
+            # Remembered here so it counts even if the request that asked has given up.
+            self._unknown_symbols.add(symbol)
+            raise SymbolNotFoundError(symbol) from error
+
+    def get_price_history(self, symbol: str, *, period: str, interval: str) -> pd.DataFrame:
+        """Download price bars. This waits for Yahoo, so keep it off the event loop."""
+        self._unknown_symbols.check(symbol)
+        return self._history(yf.Ticker(symbol), symbol, period=period, interval=interval)
+
     async def get_spot_price(self, symbol: str = "SPX") -> float:
         """
         Fetch current spot price for the underlying.
@@ -108,32 +151,22 @@ class YFinanceClient(DataProvider):
             Current spot price.
 
         Raises:
+            SymbolNotFoundError: If Yahoo does not list the symbol.
             ValueError: If price cannot be fetched.
         """
-        await self._rate_limiter.acquire()
-
         ticker_symbol = self._get_ticker_symbol(symbol)
+        self._unknown_symbols.check(ticker_symbol)
+
+        await self._rate_limiter.acquire()
 
         try:
             # Run yfinance in thread pool to avoid blocking
             loop = asyncio.get_event_loop()
             ticker = await loop.run_in_executor(None, yf.Ticker, ticker_symbol)
 
-            # Get current price from fast_info or history
-            def latest_price():
-                info = ticker.fast_info  # Each value is downloaded when it is read.
-                return info.get("lastPrice") or info.get("regularMarketPrice")
-
-            price = await loop.run_in_executor(None, latest_price)
-
+            price = await loop.run_in_executor(None, self._latest_price, ticker, ticker_symbol)
             if price is None:
-                # Fallback to history
-                hist = await loop.run_in_executor(None, lambda: ticker.history(period="1d"))
-                if not hist.empty:
-                    price = float(hist["Close"].iloc[-1])
-
-            if price is None:
-                raise ValueError(f"Could not fetch spot price for {ticker_symbol}")
+                raise SymbolNotFoundError(symbol)
 
             # Convert SPY to SPX equivalent if needed
             if symbol.upper() == "SPX" and ticker_symbol == "SPY":
@@ -143,6 +176,9 @@ class YFinanceClient(DataProvider):
             logger.info(f"Got spot price for {symbol}: {price}")
             return float(price)
 
+        except SymbolNotFoundError:
+            logger.info(f"Yahoo does not list {ticker_symbol}")
+            raise
         except Exception as e:
             logger.error(f"Error fetching spot price for {symbol}: {e}")
             raise ValueError(f"Failed to fetch spot price: {e}") from e
@@ -157,9 +193,9 @@ class YFinanceClient(DataProvider):
         Returns:
             List of expiration dates as strings (YYYY-MM-DD).
         """
-        await self._rate_limiter.acquire()
-
         ticker_symbol = self._get_ticker_symbol(underlying)
+        self._unknown_symbols.check(ticker_symbol)
+        await self._rate_limiter.acquire()
 
         try:
             loop = asyncio.get_event_loop()
@@ -189,9 +225,9 @@ class YFinanceClient(DataProvider):
         Returns:
             DataFrame with options chain data.
         """
-        await self._rate_limiter.acquire()
-
         ticker_symbol = self._get_ticker_symbol(underlying)
+        self._unknown_symbols.check(ticker_symbol)
+        await self._rate_limiter.acquire()
 
         if expiration_date is None:
             expiration_date = get_current_trading_date()
@@ -235,20 +271,21 @@ class YFinanceClient(DataProvider):
                 logger.warning(f"Empty options chain for {ticker_symbol} exp {target_exp}")
                 return pd.DataFrame()
 
+            is_proxy = underlying.upper() == "SPX" and ticker_symbol == "SPY"
             # Transform to standard format
             options_data = []
             for _, row in combined.iterrows():
                 strike = float(row.get("strike", 0))
 
                 # Convert SPY strikes to SPX equivalent if using proxy
-                if underlying.upper() == "SPX" and ticker_symbol == "SPY":
+                if is_proxy:
                     strike *= self.SPY_TO_SPX_RATIO
 
                 bid = optional_market_number(row.get("bid"))
                 ask = optional_market_number(row.get("ask"))
 
                 # Convert option prices to SPX equivalent if using proxy
-                if underlying.upper() == "SPX" and ticker_symbol == "SPY":
+                if is_proxy:
                     bid = bid * self.SPY_TO_SPX_RATIO if bid is not None else None
                     ask = ask * self.SPY_TO_SPX_RATIO if ask is not None else None
 
@@ -262,6 +299,10 @@ class YFinanceClient(DataProvider):
                         "ask_timestamp": None,
                         "open_interest_asof": None,
                         "strike": strike,
+                        # Prices are ten times SPY's, so each contract is a tenth of the size.
+                        "contract_multiplier": CONTRACT_MULTIPLIER / self.SPY_TO_SPX_RATIO
+                        if is_proxy
+                        else CONTRACT_MULTIPLIER,
                         "expiration": target_exp,
                         "type": row["type"],
                         "bid": bid,
@@ -283,7 +324,7 @@ class YFinanceClient(DataProvider):
                 df[column] = pd.to_numeric(df[column], errors="coerce")
             df.attrs["source_metadata"] = {
                 "actual_instrument": ticker_symbol,
-                "is_proxy": underlying.upper() == "SPX" and ticker_symbol == "SPY",
+                "is_proxy": is_proxy,
                 "source_received_at": received_at,
                 "nominal_options_delay_minutes": 15,
                 "quote_freshness": "unknown; last trade is not a bid/ask timestamp",
@@ -296,7 +337,7 @@ class YFinanceClient(DataProvider):
 
         except Exception as e:
             logger.error(f"Error fetching options chain: {e}")
-            return pd.DataFrame()
+            raise ValueError(f"Failed to fetch options chain: {e}") from e
 
     def filter_0dte_contracts(
         self,
@@ -379,7 +420,7 @@ class YFinanceClient(DataProvider):
         quoted_at = trades.max()
         if pd.isna(quoted_at):
             return df
-        expires_at = pd.Timestamp(f"{df['expiration'].iloc[0]} 16:00", tz=ET)
+        expires_at = session_close(date.fromisoformat(df["expiration"].iloc[0]))
         years = (expires_at - quoted_at).total_seconds() / (365.25 * 24 * 3600)
 
         volatility = volatility_from_quotes(df, spot_price=spot_price, years=years)

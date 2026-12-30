@@ -59,7 +59,15 @@ interface DashboardData {
   disconnect: () => void;
 }
 
-interface TimeSeriesPoint {
+/** Demo history starts with the last session, whose points must not run into today's. */
+function lastDay(points: TimeSeriesPoint[]): TimeSeriesPoint[] {
+  const day = (point: TimeSeriesPoint) => getCurrentMarketDateString(new Date(point.timestamp));
+  const last = points.at(-1);
+  if (!last || day(points[0]) === day(last)) return points;
+  return points.filter((point) => day(point) === day(last));
+}
+
+export interface TimeSeriesPoint {
   timestamp: number;
   netGex: number;
   spotPrice: number;
@@ -397,7 +405,10 @@ export function useIntradayTimeSeries(
       points: queryClient.getQueryData<TimeSeriesPoint[]>(timeSeriesKey) ?? [],
     }
   );
-  const timeSeries = series.key === sourceKey ? series.points : [];
+  const timeSeries = useMemo(
+    () => (series.key === sourceKey ? lastDay(series.points) : []),
+    [series, sourceKey]
+  );
 
   useEffect(() => {
     dispatch({
@@ -426,6 +437,8 @@ export function useIntradayTimeSeries(
   // Accumulate data points from WebSocket OR REST updates for this source.
   useEffect(() => {
     if (gexData && lastUpdateTime) {
+      // A closed market makes no new prices, so demo keeps to the session it already drew.
+      if (demoModeEnabled && gexData.metrics?.minutes_to_close === 0) return;
       const captureTime = new Date(gexData.timestamp);
       if (!demoModeEnabled && (
         !Number.isFinite(captureTime.getTime()) ||

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.dependencies import validate_provider_query
+from app.api.dependencies import provider_error_status, validate_provider_query
 from app.config import get_settings
 from app.core import (
     GEXCalculator,
@@ -22,7 +22,7 @@ from app.core import (
     get_current_trading_date,
     get_data_client,
 )
-from app.core.base_provider import optional_market_number
+from app.core.base_provider import SymbolNotFoundError, optional_market_number
 from app.core.demo_data import get_demo_data_service
 from app.core.provenance import data_provenance, source_timestamp
 from app.core.provider_registry import ProviderUnavailableError
@@ -111,10 +111,9 @@ def _load_yfinance_history(
     interval: str,
 ) -> pd.DataFrame:
     """Fetch historical price data from Yahoo Finance for indicator computation."""
-    import yfinance as yf
-
-    ticker = yf.Ticker(symbol)
-    return ticker.history(period=period, interval=interval)
+    return get_data_client("yfinance").get_price_history(
+        symbol, period=period, interval=interval
+    )
 
 
 async def _get_demo_backtest_series(
@@ -377,6 +376,8 @@ async def get_iv_surface(
             if persisted_surface is not None:
                 return persisted_surface
             raise
+        except SymbolNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Exception as exc:
             logger.warning("IV options fetch failed via %s", active_provider)
             if persisted_surface is not None:
@@ -553,7 +554,12 @@ async def get_technical_indicators(
         except Exception as exc:
             persisted_indicators = await load_captures()
             if persisted_indicators is None:
-                raise
+                raise HTTPException(
+                    status_code=provider_error_status(exc),
+                    detail=str(exc)
+                    if isinstance(exc, SymbolNotFoundError)
+                    else "Yahoo could not supply price history. Try again in a moment.",
+                ) from exc
             logger.warning("Price history failed (%s); using captures", type(exc).__name__)
             hist = pd.DataFrame()
 

@@ -1,10 +1,9 @@
 # What the app needs to run. The installable package is built from this list.
 
 # Web Framework
-fastapi==0.115.6
+fastapi==0.170.4
 uvicorn[standard]==0.34.0
 websockets==14.1
-python-socketio==5.12.1
 
 # Async Database
 sqlalchemy[asyncio]==2.0.36
@@ -33,5 +32,5 @@ httpx==0.28.1
 yfinance==1.1.0
 
 # Utilities
-python-dotenv==1.0.1
+python-dotenv==1.2.5
 setuptools>=69.0.0  # Required for pandas-datareader on Python 3.13+ (distutils)

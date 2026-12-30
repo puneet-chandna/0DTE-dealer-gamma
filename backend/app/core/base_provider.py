@@ -7,7 +7,8 @@ in a standardised DataFrame format that feeds the GEX calculator.
 
 from abc import ABC, abstractmethod
 from datetime import date
-from math import isfinite
+from math import inf, isfinite
+from time import monotonic
 
 import pandas as pd
 
@@ -23,6 +24,33 @@ def optional_market_number(value, *, integer: bool = False) -> float | int | Non
     if integer and (number < 0 or not number.is_integer()):
         return None
     return int(number) if integer else number
+
+
+class SymbolNotFoundError(ValueError):
+    """The provider answered, and it does not know this symbol."""
+
+    def __init__(self, symbol: str):
+        super().__init__(f"No market data for '{symbol}'. Check the ticker symbol.")
+
+
+class UnknownSymbols:
+    """Symbols a provider did not know lately, so that asking again costs none of its quota."""
+
+    REMEMBERED_SECONDS = 300
+    LIMIT = 1000
+
+    def __init__(self) -> None:
+        self._seen: dict[str, float] = {}
+
+    def add(self, symbol: str) -> None:
+        if len(self._seen) >= self.LIMIT:
+            self._seen.clear()
+        self._seen[symbol.upper()] = monotonic()
+
+    def check(self, symbol: str) -> None:
+        """Raise SymbolNotFoundError for a symbol that was unknown a moment ago."""
+        if monotonic() - self._seen.get(symbol.upper(), -inf) < self.REMEMBERED_SECONDS:
+            raise SymbolNotFoundError(symbol)
 
 
 class DataProvider(ABC):

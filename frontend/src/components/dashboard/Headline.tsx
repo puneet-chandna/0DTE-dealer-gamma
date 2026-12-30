@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { SnapshotContext, isProxySnapshot } from '@/components/ui/DataContext';
 import { useMarketStatus } from '@/hooks/useMarketStatus';
-import { SESSION_CLOSE, easternMinutes } from '@/lib/ladder';
 import { readSnapshot } from '@/lib/reading';
 import { formatLevel } from '@/lib/utils';
 import { useUIStore } from '@/stores/uiStore';
@@ -11,7 +10,7 @@ import type { GEXSnapshot } from '@/types';
 
 /** How long today's options have left, which sets how fast everything here can change. */
 function ExpiryClock() {
-  const { data: market } = useMarketStatus();
+  const { data: market, dataUpdatedAt } = useMarketStatus();
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -20,7 +19,7 @@ function ExpiryClock() {
     return () => clearInterval(timer);
   }, []);
   if (!market || now === null) return null;
-  const left = SESSION_CLOSE - (easternMinutes(now) ?? SESSION_CLOSE);
+  const left = market.minutes_to_close - Math.max(0, now - dataUpdatedAt) / 60_000;
   if (!market.is_open || left <= 0) return <div className="clock"><strong>Closed</strong>{market.next_open && `Opens ${market.next_open}`}</div>;
   return <div className="clock"><strong>{Math.floor(left / 60)}h {Math.floor(left % 60)}m</strong>until today’s options expire</div>;
 }
