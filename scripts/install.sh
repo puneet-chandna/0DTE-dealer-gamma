@@ -31,7 +31,8 @@ latest_version() {
 look() {
   margin='' bold='' soft='' blue='' plain='' columns=0
   [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ -z "${CI:-}" ] && [ "${TERM:-dumb}" != dumb ] || return 0
-  case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in *[Uu][Tt][Ff]8* | *[Uu][Tt][Ff]-8*) ;; *) return 0 ;; esac
+  # Some languages are UTF-8 without saying so in their name, such as en_IN.
+  case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}}$(locale charmap 2>/dev/null) in *[Uu][Tt][Ff]8* | *[Uu][Tt][Ff]-8*) ;; *) return 0 ;; esac
   sleep 0.01 2>/dev/null || return 0
   [ "$(awk 'BEGIN { print exp(0) + sqrt(4) }' 2>/dev/null)" = 3 ] || return 0 # Some small systems leave the maths out.
   size=$( { stty size </dev/tty; } 2>/dev/null) || return 0
@@ -326,12 +327,14 @@ install_appimage() {
   now "Installing" 0.95 1 wait 2
   bin="$HOME/.local/bin"
   data="${XDG_DATA_HOME:-$HOME/.local/share}"
-  picture=usr/share/icons/hicolor/1024x1024/apps/rehedge.png
   mkdir -p "$bin" "$data/applications" "$data/icons"
   install -m 755 "$work/rehedge-$version-linux-$1.AppImage" "$bin/rehedge.AppImage"
   icon=
-  if (cd "$work" && APPIMAGELAUNCHER_DISABLE=1 "$bin/rehedge.AppImage" --appimage-extract "$picture" >/dev/null 2>&1) &&
-    install -m 644 "$work/squashfs-root/$picture" "$data/icons/rehedge.png" 2>/dev/null; then icon="Icon=$data/icons/rehedge.png"; fi
+  for size in 512x512 1024x1024; do # Up to 0.9.2 there was only the large one.
+    picture=usr/share/icons/hicolor/$size/apps/rehedge.png
+    if (cd "$work" && APPIMAGELAUNCHER_DISABLE=1 "$bin/rehedge.AppImage" --appimage-extract "$picture" >/dev/null 2>&1) &&
+      install -m 644 "$work/squashfs-root/$picture" "$data/icons/rehedge.png" 2>/dev/null; then icon="Icon=$data/icons/rehedge.png"; break; fi
+  done
   cat > "$data/applications/rehedge.desktop" <<END
 [Desktop Entry]
 Type=Application

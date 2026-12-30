@@ -32,7 +32,7 @@ export function cleanStrikes(data: StrikeExposure[]): StrikeExposure[] {
 }
 
 /** The strikes closest to spot. A taller window asks for more of them. */
-export function strikesNearSpot(sorted: StrikeExposure[], spot: number, count: number): StrikeExposure[] {
+export function strikesNearSpot<T extends { strike: number }>(sorted: T[], spot: number, count: number): T[] {
   if (sorted.length <= count) return sorted;
   let start = 0;
   let end = sorted.length;

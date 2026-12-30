@@ -105,6 +105,11 @@ export function hasZeroGammaCrossing(snapshot?: Pick<GEXSnapshot, 'metrics'> | n
   return false;
 }
 
+/** The zero gamma level, or null when the capture has no usable one. */
+export function zeroGammaLevel(snapshot: Pick<GEXSnapshot, 'metrics' | 'zero_gamma_level'>): number | null {
+  return hasZeroGammaCrossing(snapshot) && isFiniteNumber(snapshot.zero_gamma_level) ? snapshot.zero_gamma_level : null;
+}
+
 export function formatZeroGammaValue(snapshot?: GEXSnapshot | null): string {
   if (!snapshot) return '--';
 

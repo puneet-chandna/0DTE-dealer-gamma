@@ -111,7 +111,7 @@ async def _get_replay_snapshot(
     symbol: str,
     provider: str,
 ) -> GEXSnapshot | None:
-    """Return the latest stored snapshot for replay/demo mode when available."""
+    """Return the saved snapshot the demo is playing, the one its stream shows, if there is one."""
     today_et = datetime.now(ET).date()
     snapshots = await get_historical_data_service().get_historical_snapshots(
         provider=provider,
@@ -123,30 +123,7 @@ async def _get_replay_snapshot(
     )
     if not snapshots:
         return None
-    return snapshots[-1]
-
-
-def _ensure_replay_snapshot_advanced_analytics(
-    *,
-    snapshot: GEXSnapshot,
-    symbol: str,
-    provider: str,
-) -> GEXSnapshot:
-    """Backfill replay analytics when the configured demo service supports it."""
-    demo_service = get_demo_data_service()
-    ensure_advanced_analytics = getattr(
-        demo_service,
-        "ensure_snapshot_advanced_analytics",
-        None,
-    )
-    if not callable(ensure_advanced_analytics):
-        return snapshot
-
-    return ensure_advanced_analytics(
-        snapshot=snapshot,
-        symbol=symbol,
-        provider=provider,
-    )
+    return get_demo_data_service().now_playing(snapshots, symbol=symbol, provider=provider)
 
 
 async def _get_latest_persisted_snapshot(
@@ -333,11 +310,6 @@ async def get_current_gex(
     if demo:
         replay_snapshot = await _get_replay_snapshot(symbol=symbol, provider=active_provider)
         if replay_snapshot is not None:
-            replay_snapshot = _ensure_replay_snapshot_advanced_analytics(
-                snapshot=replay_snapshot.model_copy(deep=True),
-                symbol=symbol,
-                provider=active_provider,
-            )
             replay_payload = replay_snapshot.model_dump()
             replay_payload["provider"] = active_provider
             replay_payload.setdefault("metrics", {})

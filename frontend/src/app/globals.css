@@ -21,9 +21,15 @@ html {
   --text-3: #8d8c86;
   /* Yellow is always the current price. */
   --spot: #f5c542;
-  /* Blue and orange are always the sign of gamma, and calls and puts. */
+  /* Blue and orange shapes are always the sign of gamma, and calls and puts. */
   --pos: #6fb3c8;
   --neg: #d9773f;
+  /* A signed number is blue above zero and red below it, wherever it is written. */
+  --plus: #79c3da;
+  --minus: #ff6f70;
+  /* For lines that are neither price nor a sign: an indicator, a score, a second measure. */
+  --violet: #a991f2;
+  --mint: #63c7a4;
   /* Green and red are only ever money made or lost. */
   --gain: #4cc38a;
   --loss: #ee6a6d;
@@ -82,6 +88,10 @@ html {
   kbd { display: inline-block; min-width: 1.5rem; padding: 0 .35rem; border-radius: 3px; background: var(--raise); color: var(--text-2); font: inherit; font-size: .86rem; text-align: center; }
 
   /* Text roles */
+  .figure { display: inline-block; transform-origin: 50% 55%; }
+  dd > .figure:only-child { transform-origin: 100% 55%; }
+  .plus { color: var(--plus); }
+  .minus { color: var(--minus); }
   .muted { color: var(--text-2); }
   .small { font-size: .93rem; }
   .prose { color: var(--text-2); line-height: 1.55; max-width: 68ch; }
@@ -123,9 +133,6 @@ html {
   .stack { display: flex; flex-direction: column; gap: 1.2rem; }
   .spaced { margin-top: 1.4rem; }
   .spaced-below { margin-bottom: .7rem; }
-  .finding { font-size: 1.14rem; }
-  .twin { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1.4rem 2.8rem; }
-  .twin > .notice { grid-column: 1 / -1; }
   .split { display: flex; justify-content: space-between; gap: 1rem; }
   input[type='range'] { width: 100%; margin-top: .6rem; }
   .track { display: block; height: .3rem; margin-top: .3rem; background: var(--deep); }
@@ -137,11 +144,6 @@ html {
   .legend { display: inline-flex; align-items: center; gap: .45rem; color: var(--text-2); }
   .legend > i { width: .6rem; height: .6rem; border-radius: 50%; }
   .legend > .diamond { border-radius: 0; transform: rotate(45deg) scale(.85); }
-  .strips { height: 100%; display: flex; flex-direction: column; }
-  .strip { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .strip.main { flex: 3; }
-  .strip > h3 { font-size: .93rem; font-weight: 400; }
-  .strip > .inner { flex: 1; min-height: 0; }
   .strip-note { padding: .6rem 1.4rem; border-bottom: 1px solid var(--line); }
   /* Dashboard */
   .headline { display: flex; align-items: center; gap: .8rem 1.4rem; padding: .85rem 1.4rem; border-bottom: 1px solid var(--line); }
@@ -163,24 +165,21 @@ html {
   .plot > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
   .plot text { font-family: var(--font-condensed); font-size: .96rem; fill: var(--text-2); }
   .plot .strong { fill: var(--text); }
+  .plot .plus { fill: var(--plus); }
+  .plot .minus { fill: var(--minus); }
   .plot .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
   .side { display: flex; flex-direction: column; gap: 1.8rem; padding: 1rem 1.4rem 1.2rem; background: var(--bg); overflow-y: auto; }
   .side h2 { font-size: 1.07rem; margin-bottom: .6rem; }
   .side label { display: block; margin-bottom: .45rem; color: var(--text-2); }
   .side .notice { margin-top: .45rem; }
   .side .last { margin-top: auto; }
+  .side .activity { display: grid; gap: .55rem; }
+  .side .activity h2 { margin-bottom: 0; }
+  .side .activity h2:not(:first-child) { margin-top: 1rem; }
+  .side .bars { gap: .5rem; }
+  .side .track > i { transform-origin: 0 50%; }
 
   /* Analytics, dealer flows, backtest */
-  .analytics { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(20rem, 1fr) minmax(28rem, 1.5fr); }
-  .analytics .wide { grid-column: 1 / -1; }
-  .flows { grid-template-columns: minmax(0, 1fr) minmax(20rem, 28rem); }
-  .flows.all { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .flows .stats { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); }
-  .flows .model > .stack, .flows .model > .twin { max-width: 60rem; }
-  .flows .model { display: flex; flex-direction: column; gap: 1.4rem; }
-  .backtest { grid-template-columns: 21rem minmax(0, 1fr); grid-template-rows: minmax(24rem, 1fr) auto; }
-  .backtest .params { grid-row: 1 / -1; }
-  .backtest .stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1.1rem 1.4rem; }
   .stats dt { color: var(--text-2); font-size: .93rem; }
   .stats dd { font-size: 1.36rem; line-height: 1.3; font-weight: 500; }
@@ -193,6 +192,23 @@ html {
   .table td { padding: .45rem 0; }
   .table th:not(:first-child), .table td:not(:first-child) { text-align: right; }
   .table tbody tr { border-top: 1px solid var(--line); }
+
+  /* A slim row of numbers over the charts */
+  .key { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+  .key > div { min-width: 0; padding: .6rem .5rem .65rem 1.4rem; background: var(--bg); }
+  .key dt { color: var(--text-2); font-size: .93rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .key dd { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .9rem; }
+  .key .figure { font-size: 1.5rem; line-height: 1.25; font-weight: 500; }
+  .key small { grid-column: 1 / -1; color: var(--text-2); font-size: .86rem; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* A chart with one line of figures over it. The line reads whatever the crosshair is on. */
+  .reading-chart { height: 100%; display: flex; flex-direction: column; }
+  .readout { display: flex; gap: 0 1.3rem; height: 1.7rem; margin-bottom: .3rem; white-space: nowrap; overflow: hidden; color: var(--text-2); font-size: .93rem; }
+  .readout .when { min-width: 11.5rem; color: var(--text); }
+  .readout b { font-weight: 500; color: var(--text); }
+  .readout b.plus { color: var(--plus); }
+  .readout b.minus { color: var(--minus); }
+  .readout i { display: inline-block; width: .8rem; height: 2px; margin-right: .4rem; vertical-align: .28em; }
 
   /* Overlays */
   .overlay { width: min(44rem, calc(100vw - 3rem)); max-height: min(46rem, calc(100dvh - 4rem)); margin: 10dvh auto auto; padding: 0; border: 1px solid #3a3a37; border-radius: 8px; background: #1b1b1a; color: var(--text); overflow: auto; }
@@ -220,6 +236,8 @@ html {
   }
   @media (prefers-reduced-motion: no-preference) {
     .btn, .tab, .seg button { transition: color 120ms ease-out, background-color 120ms ease-out; }
+    .figure { transition: color 450ms ease-out; }
+    .side .track > i { transition: transform 300ms ease-out; }
   }
 
   /*
@@ -229,12 +247,6 @@ html {
   @media (min-width: 2400px) {
     .dash { grid-template-columns: minmax(0, 1fr) minmax(26rem, .3fr) 21rem; }
     .dash[data-readings='closed'] { grid-template-columns: minmax(0, 1fr) minmax(26rem, .3fr); }
-    .flows.all { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .analytics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.7fr); grid-template-rows: minmax(30rem, 1fr); }
-    .analytics .wide { grid-column: auto; }
-    .backtest { grid-template-columns: 24rem minmax(0, 1fr) 30rem; grid-template-rows: minmax(30rem, 1fr); }
-    .backtest .params { grid-row: auto; }
-    .backtest .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
   /* Small laptops and half-width windows. */
@@ -247,7 +259,6 @@ html {
     .dash, .dash[data-readings='closed'] { grid-template-columns: minmax(0, 1fr); }
     .side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .side .last { margin-top: 0; }
-    .backtest .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .statusbar .optional { display: none; }
   }
   @media (max-width: 1000px) {
@@ -256,8 +267,6 @@ html {
     .ladder-head { row-gap: .2rem; padding-block: .5rem; }
     .headline .end { margin-left: 0; }
     .headline .clock { text-align: left; }
-    .side, .flows, .analytics, .backtest { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-    .analytics .pane { min-height: 24rem; }
-    .backtest .params { grid-row: auto; }
+    .side { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   }
 }

@@ -12,7 +12,7 @@ publish: { provider: github, owner: puneet-chandna, repo: rehedge }
 artifactName: rehedge-${version}-${os}-${arch}.${ext}
 linux:
   target: [deb, AppImage]
-  icon: icon.png
+  icon: linux # App drawers look for these sizes and never for 1024.
   category: Office
   synopsis: Dealer gamma exposure for same-day options
   executableName: rehedge

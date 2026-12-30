@@ -41,6 +41,9 @@ markers = [
     "integration: tests that exercise external services or live providers",
 ]
 
+[tool.coverage.run]
+patch = ["subprocess"] # test_local.py runs the server in a process of its own.
+
 [tool.black]
 line-length = 100
 target-version = ['py311', 'py312', 'py313']

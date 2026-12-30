@@ -72,7 +72,7 @@ describe('BacktestPage submitted query cache', () => {
     fireEvent.change(input, { target: { value: valid } });
     expect(runBacktest).not.toHaveBeenCalled();
     fireEvent.submit(form);
-    await screen.findByText('10.00%');
+    await screen.findByText('+10.00%');
     expect(runBacktest).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining(expected), { demo: false, provider: 'yfinance' }
     );
@@ -81,7 +81,7 @@ describe('BacktestPage submitted query cache', () => {
   it('fetches updated captures when the same parameters are explicitly run again', async () => {
     renderPage();
     expect(runBacktest).not.toHaveBeenCalled();
-    await runAndExpect('10.00%');
+    await runAndExpect('+10.00%');
 
     await act(async () => {
       focusManager.setFocused(false);
@@ -93,27 +93,27 @@ describe('BacktestPage submitted query cache', () => {
     expect(runBacktest).toHaveBeenCalledTimes(1);
 
     runBacktest.mockResolvedValue({ ...sampleResult, total_return: 0.2 });
-    await runAndExpect('20.00%');
+    await runAndExpect('+20.00%');
     expect(runBacktest).toHaveBeenCalledTimes(2);
     expect(runBacktest.mock.calls[1]).toEqual(runBacktest.mock.calls[0]);
   });
 
   it('refreshes previously cached parameters only after the user submits them again', async () => {
     renderPage();
-    await runAndExpect('10.00%');
+    await runAndExpect('+10.00%');
     const cashInput = screen.getByLabelText('Starting cash ($)');
     fireEvent.change(cashInput, { target: { value: '200000' } });
     expect(runBacktest).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('10.00%')).toBeInTheDocument();
+    expect(screen.getByText('+10.00%')).toBeInTheDocument();
 
     runBacktest.mockResolvedValue({ ...sampleResult, total_return: 0.2 });
-    await runAndExpect('20.00%');
+    await runAndExpect('+20.00%');
     fireEvent.change(cashInput, { target: { value: '100000' } });
     expect(runBacktest).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('20.00%')).toBeInTheDocument();
+    expect(screen.getByText('+20.00%')).toBeInTheDocument();
 
     runBacktest.mockResolvedValue({ ...sampleResult, total_return: 0.3 });
-    await runAndExpect('30.00%');
+    await runAndExpect('+30.00%');
     expect(runBacktest).toHaveBeenCalledTimes(3);
     expect(runBacktest.mock.calls[2]).toEqual(runBacktest.mock.calls[0]);
   });
