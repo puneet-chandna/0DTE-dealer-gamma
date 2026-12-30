@@ -41,6 +41,7 @@ If auto-detection fails, set manually in Railway dashboard:
 | -------------- | -------------------------------------------------- |
 | Root Directory | `backend`                                          |
 | Build Command  | `pip install -r requirements.txt`                  |
+| Pre-deploy Command | `alembic upgrade head`                         |
 | Start Command  | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --forwarded-allow-ips='*'` |
 
 ### Step 3: Add PostgreSQL Database

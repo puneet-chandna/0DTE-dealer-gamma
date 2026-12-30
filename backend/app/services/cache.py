@@ -169,7 +169,7 @@ class GEXCache:
         except Exception as error:
             self.note_provider_failure(client.provider_name, error)
             raise
-        self.provider_working[client.provider_name] = not chain[0].empty
+        self.provider_working[client.provider_name] = True
         return chain
 
     def note_provider_failure(self, provider: str, error: Exception) -> None:

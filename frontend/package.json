@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "build:app": "NEXT_PUBLIC_SAME_SERVER=true next build",
-    "start": "cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/ && node .next/standalone/server.js",
+    "start": "node -e \"for (const folder of ['public', '.next/static']) fs.cpSync(folder, '.next/standalone/' + folder, { recursive: true })\" && node .next/standalone/server.js",
     "lint": "eslint",
     "test": "vitest",
     "test:run": "vitest run --coverage.enabled true"

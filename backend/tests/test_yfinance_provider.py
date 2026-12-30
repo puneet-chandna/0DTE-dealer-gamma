@@ -77,6 +77,21 @@ class TestYFinanceClient:
             await client.get_spot_price("SPY")
         assert not isinstance(raised.value, SymbolNotFoundError)
 
+    async def test_a_failed_chain_is_not_an_empty_one(self, client, monkeypatch):
+        """/health would otherwise call the provider healthy."""
+
+        class Ticker:
+            def __init__(self, symbol):
+                pass
+
+            @property
+            def options(self):
+                raise ConnectionError("no network")
+
+        monkeypatch.setattr("app.core.yfinance_provider.yf.Ticker", Ticker)
+        with pytest.raises(ValueError, match="no network"):
+            await client.get_options_chain_snapshot("SPY")
+
     async def test_price_is_read_in_a_worker_thread(self, client, monkeypatch):
         """Yahoo's price object downloads when it is read, which would freeze every other request."""
         readers = []

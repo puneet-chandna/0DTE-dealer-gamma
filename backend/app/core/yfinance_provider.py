@@ -337,7 +337,7 @@ class YFinanceClient(DataProvider):
 
         except Exception as e:
             logger.error(f"Error fetching options chain: {e}")
-            return pd.DataFrame()
+            raise ValueError(f"Failed to fetch options chain: {e}") from e
 
     def filter_0dte_contracts(
         self,

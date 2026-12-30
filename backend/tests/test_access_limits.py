@@ -129,6 +129,20 @@ def test_two_pages_opening_together_do_not_share_the_last_place(monkeypatch):
     assert ws.manager.connection_count == 0
 
 
+def test_messages_do_not_bring_the_next_update_forward(monkeypatch):
+    fetch = AsyncMock(side_effect=RuntimeError("no data"))
+    monkeypatch.setattr(ws, "_get_gex_update", fetch)
+    monkeypatch.setattr(ws, "WS_UPDATE_INTERVAL", 5)
+    talkative = AsyncMock()
+    talkative.headers, talkative.query_params = {}, {}
+    talkative.receive_text.side_effect = ["ping"] * 20 + [WebSocketDisconnect(1000)]
+
+    asyncio.run(ws.websocket_gex_stream(talkative))
+
+    assert talkative.receive_text.await_count == 21
+    fetch.assert_awaited_once()
+
+
 def test_stream_ends_with_its_client_while_the_data_source_is_failing(monkeypatch):
     monkeypatch.setattr(ws, "_get_gex_update", AsyncMock(side_effect=RuntimeError("no data")))
     monkeypatch.setattr(ws, "WS_UPDATE_INTERVAL", 0.05)

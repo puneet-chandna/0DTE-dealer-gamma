@@ -605,8 +605,11 @@ class DemoDataService:
         elif anchor_total_put_gex is not None:
             target_side = abs(anchor_total_put_gex) + float(negative_net.mean())
         else:
-            target_side = float(smaller_side.mean())
-        target_side = max(target_side, abs(eff_net) * 0.05, 1.0)
+            target_side = -1.0
+        # Without a reading to match, or with one that contradicts net GEX, keep both sides visible.
+        if target_side < -0.5:
+            target_side = max(float(smaller_side.mean()), abs(eff_net) * 0.05)
+        target_side = max(target_side, 0.0)
         side = smaller_side * (target_side / float(smaller_side.mean()))
         gex_data["total_call_gex"] = side + positive_net
         gex_data["total_put_gex"] = negative_net - side

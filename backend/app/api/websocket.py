@@ -546,10 +546,12 @@ async def websocket_gex_stream(websocket: WebSocket) -> None:
                 }
             await websocket.send_json(message)
 
-            # Wait for the next update, or for a message from the client. Listening after an error
-            # too is what notices that the client has gone.
+            # Listening is what notices that the client has gone. What it says doesn't matter, and
+            # must not bring the next update forward.
             try:
-                await asyncio.wait_for(websocket.receive_text(), timeout=WS_UPDATE_INTERVAL)
+                async with asyncio.timeout(WS_UPDATE_INTERVAL):
+                    while True:
+                        await websocket.receive_text()
             except TimeoutError:
                 pass
 

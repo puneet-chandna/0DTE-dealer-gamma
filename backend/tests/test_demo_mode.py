@@ -385,7 +385,7 @@ def test_demo_call_gex_adds_and_put_gex_takes_away(net, call, put):
     assert (gex["total_call_gex"] + gex["total_put_gex"]).to_numpy() == pytest.approx(
         gex["net_gex"].to_numpy()
     )
-    if put:
+    if put is not None:
         assert gex["total_call_gex"].mean() == pytest.approx(call)
         assert gex["total_put_gex"].mean() == pytest.approx(put)
 
