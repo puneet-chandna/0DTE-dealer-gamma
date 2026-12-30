@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { SnapshotContext, isProxySnapshot } from '@/components/ui/DataContext';
+import { Figure } from '@/components/ui/Figure';
 import { useMarketStatus } from '@/hooks/useMarketStatus';
 import { readSnapshot } from '@/lib/reading';
 import { formatLevel } from '@/lib/utils';
@@ -29,7 +30,7 @@ export function Headline({ snapshot, isStale = false, error }: { snapshot: GEXSn
   const reading = readSnapshot(snapshot);
   return <div className="headline">
     <h1 className="symbol">SPX{isProxySnapshot(snapshot) && <small>from SPY × 10</small>}</h1>
-    <span className="price">{snapshot ? formatLevel(snapshot.spot_price) : '—'}</span>
+    <span className="price"><Figure>{snapshot ? formatLevel(snapshot.spot_price) : '—'}</Figure></span>
     <div className="reading">
       {reading && <p><strong>{reading.lead}</strong> {reading.detail}</p>}
       <SnapshotContext snapshot={snapshot} isStale={isStale} />

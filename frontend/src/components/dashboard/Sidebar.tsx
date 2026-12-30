@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useId } from 'react';
+import { Figure } from '@/components/ui/Figure';
 import { useRiskFreeRate } from '@/hooks/useAnalyticsData';
 import { formatGEX, formatLevel, formatZeroGammaStatus, formatZeroGammaValue, hasZeroGammaCrossing } from '@/lib/utils';
 import { useOverlayStore } from '@/stores/overlayStore';
@@ -10,12 +11,12 @@ import type { GEXSnapshot } from '@/types';
 function Readings({ data }: { data: GEXSnapshot | null }) {
   const { data: rate } = useRiskFreeRate();
   return <dl className="readings">
-    <dt className="lead">Net GEX</dt><dd className="lead">{data ? formatGEX(data.net_gex) : '—'}</dd>
-    <dt>Calls</dt><dd>{data ? formatGEX(data.total_call_gex) : '—'}</dd>
-    <dt>Puts</dt><dd>{data ? formatGEX(data.total_put_gex) : '—'}</dd>
-    <dt>Zero gamma</dt><dd title={data ? formatZeroGammaStatus(data) : undefined}>{data ? (hasZeroGammaCrossing(data) ? formatZeroGammaValue(data) : formatZeroGammaStatus(data)) : '—'}</dd>
-    <dt>Largest strike</dt><dd>{data?.dominant_strike ? formatLevel(data.dominant_strike, 0) : '—'}</dd>
-    <dt>Risk-free rate</dt><dd>{rate ? `${rate.rate_pct.toFixed(2)}%${rate.is_fallback ? ' (default)' : ''}` : '—'}</dd>
+    <dt className="lead">Net GEX</dt><dd className="lead"><Figure>{data ? formatGEX(data.net_gex) : '—'}</Figure></dd>
+    <dt>Calls</dt><dd><Figure>{data ? formatGEX(data.total_call_gex) : '—'}</Figure></dd>
+    <dt>Puts</dt><dd><Figure>{data ? formatGEX(data.total_put_gex) : '—'}</Figure></dd>
+    <dt>Zero gamma</dt><dd title={data ? formatZeroGammaStatus(data) : undefined}><Figure>{data ? (hasZeroGammaCrossing(data) ? formatZeroGammaValue(data) : formatZeroGammaStatus(data)) : '—'}</Figure></dd>
+    <dt>Largest strike</dt><dd><Figure>{data?.dominant_strike ? formatLevel(data.dominant_strike, 0) : '—'}</Figure></dd>
+    <dt>Risk-free rate</dt><dd><Figure>{rate ? `${rate.rate_pct.toFixed(2)}%${rate.is_fallback ? ' (default)' : ''}` : '—'}</Figure></dd>
   </dl>;
 }
 

@@ -21,9 +21,15 @@ html {
   --text-3: #8d8c86;
   /* Yellow is always the current price. */
   --spot: #f5c542;
-  /* Blue and orange are always the sign of gamma, and calls and puts. */
+  /* Blue and orange shapes are always the sign of gamma, and calls and puts. */
   --pos: #6fb3c8;
   --neg: #d9773f;
+  /* A signed number is blue above zero and red below it, wherever it is written. */
+  --plus: #79c3da;
+  --minus: #ff6f70;
+  /* For lines that are neither price nor a sign: an indicator, a score, a second measure. */
+  --violet: #a991f2;
+  --mint: #63c7a4;
   /* Green and red are only ever money made or lost. */
   --gain: #4cc38a;
   --loss: #ee6a6d;
@@ -82,6 +88,10 @@ html {
   kbd { display: inline-block; min-width: 1.5rem; padding: 0 .35rem; border-radius: 3px; background: var(--raise); color: var(--text-2); font: inherit; font-size: .86rem; text-align: center; }
 
   /* Text roles */
+  .figure { display: inline-block; transform-origin: 50% 55%; }
+  dd > .figure:only-child { transform-origin: 100% 55%; }
+  .plus { color: var(--plus); }
+  .minus { color: var(--minus); }
   .muted { color: var(--text-2); }
   .small { font-size: .93rem; }
   .prose { color: var(--text-2); line-height: 1.55; max-width: 68ch; }
@@ -220,6 +230,7 @@ html {
   }
   @media (prefers-reduced-motion: no-preference) {
     .btn, .tab, .seg button { transition: color 120ms ease-out, background-color 120ms ease-out; }
+    .figure { transition: color 450ms ease-out; }
   }
 
   /*
