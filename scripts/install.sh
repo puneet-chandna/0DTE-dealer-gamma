@@ -19,7 +19,7 @@ fail() {
 need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is needed. Install it and run this again."; }
 
 latest_version() {
-  address=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASES/latest") || fail "Could not reach $RELEASES."
+  address=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "$RELEASES/latest") || fail "Could not reach $RELEASES."
   case $address in
     */tag/v*) printf '%s' "${address##*/tag/v}" ;;
     *) fail "No release has been published yet. See $REPO." ;;
@@ -541,14 +541,14 @@ fetch() {
   fi
   if [ "$length" != 0 ]; then now "Downloading" "$2" "$3" file "$work/$1" "$length"; else now "Downloading $1" "$2" "$3" wait 20; fi
   if [ -n "$drawing" ]; then quiet=-sS; else quiet=--progress-bar; fi
-  # A dropped or stalled connection carries on from where it stopped.
-  # 22 means the server refused, 23 that the disk could not be written.
+  # A dropped or stalled connection carries on from where it stopped, and a server in trouble is asked again.
+  # Only a file that is not there and a disk that cannot be written (23) end it at once.
   tries=1
   while :; do
     outcome=0
-    attempt curl -fL $quiet -C - --connect-timeout 20 --speed-limit 1000 --speed-time 20 -o "$work/$1" "$files/$1" || outcome=$?
+    attempt curl -fL $quiet -C - --connect-timeout 20 --speed-limit 1000 --speed-time 20 -o "$work/$1" -w '%{http_code}' "$files/$1" >"$work/code" || outcome=$?
     [ "$outcome" != 0 ] || break
-    [ "$outcome" != 22 ] && [ "$outcome" != 23 ] && [ "$tries" -lt 8 ] || fail "Could not download $files/$1."
+    [ "$(cat "$work/code")" != 404 ] && [ "$outcome" != 23 ] && [ "$tries" -lt 8 ] || fail "Could not download $files/$1."
     tries=$((tries + 1))
     if [ "$length" != 0 ]; then now "Reconnecting" "$2" "$3" file "$work/$1" "$length"; else now "Reconnecting" "$2" "$3" wait 20; fi
     attempt sleep 2
@@ -699,7 +699,12 @@ main() {
     [ -n "$again" ] || { say "${margin}Rehedge $version is already installed. To install it again, add --again."; return; }
     old=
   fi
-  curl -fsSL -o "$work/SHA256SUMS" "$files/SHA256SUMS" 2>/dev/null || fail "Version $version has no installable files at $RELEASES."
+  tries=1
+  until code=$(curl -sSL --connect-timeout 20 --max-time 60 -o "$work/SHA256SUMS" -w '%{http_code}' "$files/SHA256SUMS" 2>/dev/null) && [ "$code" = 200 ]; do
+    [ "$code" != 404 ] || fail "Version $version has no installable files at $RELEASES."
+    [ "$tries" -lt 4 ] || fail "Could not reach $RELEASES."
+    tries=$((tries + 1)); sleep 2
+  done
   title="${bold}Rehedge$plain $version"
   case $old in
     '' | '?') [ "$columns" -lt 54 ] || title="$title   ${soft}Dealer gamma for same-day options$plain" ;;

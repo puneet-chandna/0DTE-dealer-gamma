@@ -85,6 +85,14 @@ jobs:
           # Without a terminal, and with nothing new to install.
           sh -c "$INSTALLER" | tee again.txt
           grep "already installed" again.txt
+      - name: Temporary, how steady is the clock on a Mac
+        if: matrix.name == 'mac-command'
+        run: |
+          perl -MTime::HiRes=time -e 'for my $s (0.05, 0.02, 0.005) { my @g; for (1..60) { my $t = time; select undef, undef, undef, $s; push @g, int 1000 * (time - $t) } @g = sort { $a <=> $b } @g; print "wait $s: median $g[30] ms, 90% $g[54], longest $g[59]\n" }'
+          perl -MTime::HiRes=time -e 'my @g; for (1..60) { my $t = time; system "sleep 0.05"; push @g, int 1000 * (time - $t) } @g = sort { $a <=> $b } @g; print "sleep 0.05: median $g[30] ms, 90% $g[54], longest $g[59]\n"'
+          sed 's/^      ticks = .*/      ticks = "yes"/' scripts/install.sh > fast.sh
+          python3 scripts/test_installers.py record flatout.cast install $LOOK -- sh fast.sh --again
+          sysctl -n hw.ncpu machdep.cpu.brand_string; uptime
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "${{ matrix.name }}", path: "*.cast", retention-days: 14 }
