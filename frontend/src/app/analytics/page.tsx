@@ -4,8 +4,10 @@ import { useState, type ReactNode } from 'react';
 import { ChartErrorBoundary, IVSkewChart, IVSurfaceChart, TechnicalOverlayChart } from '@/components/charts';
 import { DataContext } from '@/components/ui/DataContext';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Hint, HintOver } from '@/components/ui/Hint';
 import { useIVSurface, useRiskFreeRate, useTechnicalIndicators } from '@/hooks/useAnalyticsData';
 import { distance, priceNote, skewNote, smileNote } from '@/lib/analyticsNotes';
+import { GLOSSARY, type Explanation } from '@/lib/glossary';
 import { impliedMove, nearestStrike, samePlace, sidesAt, smile as readSmile } from '@/lib/smile';
 import { useAnalyticsView, type Layers } from '@/stores/analyticsViewStore';
 import { useUIStore } from '@/stores/uiStore';
@@ -18,11 +20,11 @@ const PERIODS = ['5d', '1mo', '3mo', '6mo', '1y'] as const;
 const INTERVALS = ['1h', '1d', '1wk'] as const;
 const INDICATORS = 'ATR,RSI,BBANDS';
 const BAND_BARS = 20;
-const LAYERS: { name: keyof Layers; label: string; colour: string }[] = [
-  { name: 'bands', label: 'Bollinger bands', colour: 'var(--band)' },
-  { name: 'moves', label: 'Changes', colour: 'var(--plus)' },
-  { name: 'rsi', label: 'RSI', colour: 'var(--violet)' },
-  { name: 'atr', label: 'ATR', colour: 'var(--mint)' },
+const LAYERS: { name: keyof Layers; label: string; colour: string; about: Explanation }[] = [
+  { name: 'bands', label: 'Bollinger bands', colour: 'var(--band)', about: GLOSSARY.bands },
+  { name: 'moves', label: 'Changes', colour: 'var(--plus)', about: GLOSSARY.changes },
+  { name: 'rsi', label: 'RSI', colour: 'var(--violet)', about: GLOSSARY.rsi },
+  { name: 'atr', label: 'ATR', colour: 'var(--mint)', about: GLOSSARY.atr },
 ];
 
 function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: readonly T[]; value: T; onChange: (value: T) => void }) {
@@ -34,7 +36,7 @@ function Choice<T extends string>({ label, options, value, onChange }: { label: 
 function LayerToggles() {
   const { layers, toggle } = useAnalyticsView();
   return <div role="group" aria-label="Show on the chart" className="layers end">
-    {LAYERS.map(({ name, label, colour }) => <button type="button" key={name} className="btn quiet" aria-pressed={layers[name]} onClick={() => toggle(name)}><i style={{ '--key': colour } as React.CSSProperties} />{label}</button>)}
+    {LAYERS.map(({ name, label, colour, about }) => <HintOver key={name} about={about}><button type="button" className="btn quiet" aria-pressed={layers[name]} onClick={() => toggle(name)}><i style={{ '--key': colour } as React.CSSProperties} />{label}</button></HintOver>)}
   </div>;
 }
 
@@ -98,7 +100,7 @@ export default function AnalyticsPage() {
       <Choice label="Symbol" options={SYMBOLS} value={symbol} onChange={setSymbol} />
       {smile && <DataContext provenance={smile.provenance} />}
       <div className="bar-end end">
-        {rate && <span className="muted">Risk-free rate {rate.rate_pct.toFixed(2)}%{rate.is_fallback ? ', a default, because FRED did not answer' : <span className="roomy">, from {rate.source}</span>}</span>}
+        {rate && <span className="muted"><Hint about={GLOSSARY.riskFreeRate}>Risk-free rate</Hint> {rate.rate_pct.toFixed(2)}%{rate.is_fallback ? ', a default, because FRED did not answer' : <span className="roomy">, from {rate.source}</span>}</span>}
         <Meanings />
       </div>
     </div>
@@ -106,7 +108,7 @@ export default function AnalyticsPage() {
     <KeyNumbers key={`${symbol} ${period} ${interval} ${selectedProvider} ${demoModeEnabled}`} surface={surface} spot={smile?.spot_price} prices={prices?.data} dailyCloses={daily?.data?.map((point) => point.close)} period={period} />
     <div className="panes board">
       <section className="pane history" aria-label={`${symbol} price history`}>
-        <div className="pane-head"><h2>{symbol}<span className="roomy"> price history</span></h2>
+        <div className="pane-head"><h2><Hint about={GLOSSARY.priceHistory}>{symbol}<span className="roomy"> price history</span></Hint></h2>
           <Choice label="Period" options={PERIODS} value={period} onChange={setPeriod} />
           <Choice label="Bar" options={INTERVALS} value={interval} onChange={setInterval} />
           <LayerToggles />
@@ -122,13 +124,13 @@ export default function AnalyticsPage() {
         <div className="foot">{prices && <DataContext provenance={prices.provenance} />}</div>
       </section>
       <section className="pane" aria-label="Volatility smile">
-        <div className="pane-head"><h2>Volatility smile</h2><span className="legend"><i className="diamond" style={{ background: 'var(--neg)' }} />Puts</span><span className="legend"><i style={{ background: 'var(--pos)' }} />Calls</span>
+        <div className="pane-head"><h2><Hint about={GLOSSARY.smile}>Volatility smile</Hint></h2><span className="legend"><i className="diamond" style={{ background: 'var(--neg)' }} />Puts</span><span className="legend"><i style={{ background: 'var(--pos)' }} />Calls</span>
           {smile && smile.count > 0 && <span className="muted end"><span className="roomy">{smile.count} contracts, </span>{symbol} at {smile.spot_price.toFixed(2)}</span>}</div>
         <p className="note">{surface && (at === null ? smileNote(surface) : <SmileReadout surface={surface} at={at} />)}</p>
         {ivPane('The smile', <IVSurfaceChart data={surface ?? []} spot={smile?.spot_price} move={smile && impliedMove(smile.surface, smile.spot_price)} at={at} onAt={setAt} />)}
       </section>
       <section className="pane" aria-label="Price of a fall against a rise">
-        <div className="pane-head"><h2>Price of a fall against a rise</h2><span className="muted end">Points of volatility</span></div>
+        <div className="pane-head"><h2><Hint about={GLOSSARY.skew}>Price of a fall against a rise</Hint></h2><span className="muted end">Points of volatility</span></div>
         <p className="note">{surface && (at === null ? skewNote(surface) : <SkewReadout surface={surface} at={at} />)}</p>
         {ivPane('The skew', <IVSkewChart data={surface ?? []} at={at} onAt={setAt} />)}
       </section>

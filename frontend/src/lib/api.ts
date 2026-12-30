@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { OptionsChainResponse, ProviderName, ProvidersResponse, SpotPriceResponse } from '@/types';
+import type { ActivityResponse, DealerMapResponse, OptionsChainResponse, ProviderName, ProvidersResponse, SpotPriceResponse } from '@/types';
 import { API_URL } from './server';
 
 export const NO_SERVER = 'The data server is not answering.';
@@ -247,6 +247,13 @@ export const analyticsAPI = {
     });
     return response.data;
   }
+};
+
+export const flowAPI = {
+  getMap: async (options?: ProviderRequestOptions) =>
+    (await api.get<DealerMapResponse>('/api/flow/map', { params: withRequestParams({}, options) })).data,
+  getActivity: async (options?: ProviderRequestOptions) =>
+    (await api.get<ActivityResponse>('/api/flow/activity', { params: withRequestParams({}, options) })).data,
 };
 
 export const websocketAPI = {

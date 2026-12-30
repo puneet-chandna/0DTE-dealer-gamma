@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HiddenFlowsPanel } from '../dashboard/HiddenFlowsPanel';
 import { EquityCurveChart } from './EquityCurveChart';
 import { IVSkewChart } from './IVSkewChart';
 import { IVSurfaceChart, moneynessTicks } from './IVSurfaceChart';
@@ -64,22 +63,6 @@ describe('price history', () => {
     expect(readout(container)).toHaveTextContent('Nov 30');
     const { container: single } = render(<TechnicalOverlayChart data={bars.slice(-1)} indicators={all} />);
     expect(single.innerHTML).not.toMatch(/NaN|Infinity/);
-  });
-});
-
-describe('charm and vanna by strike', () => {
-  it('keeps the price apart from a lone strike beside it', () => {
-    const flows = { charm_flow: 1e6, vanna_flow: 0, net_hidden_flow: 1e6, charm_by_strike: { 5800: 1e6 }, vanna_by_strike: {} };
-    const place = (spot: number) => {
-      const { container, unmount } = render(<HiddenFlowsPanel data={flows} spot={spot} />);
-      const found = [container.querySelector('line[stroke="var(--spot)"]')!, container.querySelector('text[text-anchor="middle"]')!].map((node) => Number(node.getAttribute('x1') ?? node.getAttribute('x')));
-      unmount();
-      return found;
-    };
-    const [price, strike] = place(5801);
-    expect(price).toBeGreaterThan(strike + 100);
-    const [same, middle] = place(5800);
-    expect(same).toBe(middle);
   });
 });
 

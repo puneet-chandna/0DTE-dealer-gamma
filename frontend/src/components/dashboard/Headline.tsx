@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { SnapshotContext, isProxySnapshot, isReplaySnapshot } from '@/components/ui/DataContext';
 import { Figure } from '@/components/ui/Figure';
+import { Hint } from '@/components/ui/Hint';
 import { useMarketStatus } from '@/hooks/useMarketStatus';
+import { GLOSSARY } from '@/lib/glossary';
 import { readSnapshot } from '@/lib/reading';
 import { sessionClock, timeLeft } from '@/lib/sessionClock';
 import { formatLevel } from '@/lib/utils';
@@ -23,7 +25,7 @@ function ExpiryClock() {
   if (!market || now === null) return null;
   const left = market.minutes_to_close - Math.max(0, now - dataUpdatedAt) / 60_000;
   if (!market.is_open || left <= 0) return <div className="clock"><strong>Closed</strong>{market.next_open && `Opens ${market.next_open}`}</div>;
-  return <div className="clock"><strong>{timeLeft(left)}</strong>until today’s options expire</div>;
+  return <div className="clock"><strong>{timeLeft(left)}</strong><Hint about={GLOSSARY.expiry}>until today’s options expire</Hint></div>;
 }
 
 /** A replay is about its own time of day, not the time now. */
@@ -36,7 +38,7 @@ export function Headline({ snapshot, isStale = false, error }: { snapshot: GEXSn
   const { isSidebarOpen, toggleSidebar } = useUIStore();
   const reading = readSnapshot(snapshot);
   return <div className="headline">
-    <h1 className="symbol">SPX{isProxySnapshot(snapshot) && <small>from SPY × 10</small>}</h1>
+    <h1 className="symbol"><Hint about={GLOSSARY.index} now={isProxySnapshot(snapshot) ? 'Here it is estimated from SPY, a fund that follows the index at a tenth of its price.' : null}>SPX</Hint>{isProxySnapshot(snapshot) && <small>from SPY × 10</small>}</h1>
     <span className="price"><Figure>{snapshot ? formatLevel(snapshot.spot_price) : '—'}</Figure></span>
     <div className="reading">
       {reading && <p><strong>{reading.lead}</strong> {reading.detail}</p>}

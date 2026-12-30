@@ -16,10 +16,26 @@ import pandas as pd
 from app.core.advanced_analytics import enrich_snapshot_with_advanced_analytics
 from app.core.analytics import VolatilityAnalyzer
 from app.core.charm_vanna_calculator import CharmVannaCalculator
-from app.core.constants import LONG_GAMMA_THRESHOLD, SHORT_GAMMA_THRESHOLD
-from app.core.data_acquisition import get_current_trading_date, minutes_to_close
-from app.core.gex_calculator import GEXCalculator
-from app.core.market_calendar import is_trading_day, previous_trading_day, session_close
+from app.core.constants import (
+    CONTRACT_MULTIPLIER,
+    LONG_GAMMA_THRESHOLD,
+    SHORT_GAMMA_THRESHOLD,
+)
+from app.core.data_acquisition import (
+    get_current_trading_date,
+    is_market_open,
+    minutes_to_close,
+)
+from app.core.dealer_map import Book
+from app.core.flow_pace import VolumeDay
+from app.core.gex_calculator import ONE_PERCENT_MOVE, GEXCalculator
+from app.core.greeks import BlackScholesGreeks
+from app.core.market_calendar import (
+    is_trading_day,
+    previous_trading_day,
+    session_close,
+    session_open,
+)
 from app.core.provenance import data_provenance
 from app.core.technical_indicators import TechnicalIndicatorEngine
 from app.models.schemas import AdvancedAnalytics, CharmVannaSnapshot, GEXSnapshot
@@ -30,6 +46,9 @@ SESSION_MINUTES = 390
 WEBSOCKET_BUCKET_SECONDS = 5
 # Strikes that trade together in the demo, so a burst of volume hits some strikes and not others.
 VOLUME_GROUPS = 4
+# How much of the demo's trading is set off by earlier trades, and how fast that is forgotten.
+DEMO_ECHO = 0.7
+DEMO_HALF_LIFE_MINUTES = 2
 
 DEFAULT_SYMBOL_PRICES = {
     "SPX": 5900.0,
@@ -401,6 +420,84 @@ class DemoDataService:
         if snapshot.advanced_analytics is not None:
             payload["advanced_analytics"] = snapshot.advanced_analytics.model_dump()
         return payload
+
+    def get_volume_day(self, symbol: str, moment: datetime) -> VolumeDay:
+        """Return the made-up trades of this day, minute by minute up to a moment."""
+        moment = moment.astimezone(ET)
+        session = self._get_session(symbol.upper(), moment.date())
+        every_minute = 60 // WEBSOCKET_BUCKET_SECONDS
+        traded = self._traded_volume(session.symbol, session.trading_date)[:, :, ::every_minute]
+        day = VolumeDay()
+        for minute, spot in enumerate(session.gex_data["spot_price"]):
+            time = session_open(session.trading_date) + timedelta(minutes=minute)
+            if time > moment:
+                break
+            center = round(spot / session.strike_step)
+            trades: dict[tuple[float, str], float] = {}
+            if minute:
+                counts = traded[:, :, minute] - traded[:, :, minute - 1]
+                for side, groups in zip(("call", "put"), counts, strict=True):
+                    for level in range(center - VOLUME_GROUPS, center + VOLUME_GROUPS):
+                        # Each group trades at two strikes, and mostly at the one near the price.
+                        share = 0.7 if abs(level - center) < VOLUME_GROUPS / 2 else 0.3
+                        trades[level * session.strike_step, side] = groups[level % VOLUME_GROUPS] * share
+            day.times.append(time)
+            day.spots.append(float(spot))
+            day.trades.append(trades)
+        return day
+
+    def get_book(self, snapshot: GEXSnapshot, calculator: GEXCalculator) -> Book:
+        """Return open positions that add up to this snapshot, for one saved without its chain.
+
+        The snapshot only knows GEX by strike. Dividing it by the gamma of one contract gives the
+        contracts behind it. A made-up session lists few strikes, so quiet ones are added further out.
+        """
+        spot = snapshot.spot_price
+        moment = snapshot.timestamp.astimezone(ET)
+        expires = session_close(moment.date())
+        moment = min(moment, expires - timedelta(minutes=1))
+        listed = np.array(sorted(snapshot.gex_by_strike), dtype=np.float64)
+        values = np.array([snapshot.gex_by_strike[strike] for strike in listed])
+        step = float(np.median(np.diff(listed))) if len(listed) > 1 else spot / 1000
+        listed_only = np.arange(spot * 0.98 // step, spot * 1.02 // step + 1) * step
+        far = listed_only[(listed_only < listed.min()) | (listed_only > listed.max())]
+        strikes = np.concatenate([listed, far])
+        volatility = 0.13 + 1.5 * np.abs(strikes / spot - 1)
+        years = np.full(len(strikes), (expires - moment).total_seconds() / (365.25 * 24 * 3600))
+        dollars = (
+            BlackScholesGreeks.gamma(
+                np.full(len(strikes), spot),
+                strikes,
+                years,
+                calculator.risk_free_rate,
+                volatility,
+                q=calculator.dividend_yield,
+            )
+            * CONTRACT_MULTIPLIER
+            * spot**2
+            * ONE_PERCENT_MOVE
+        )
+        # A strike the price can no longer reach has next to no gamma, which would ask for millions.
+        contracts = np.zeros(len(strikes))
+        reachable = dollars > dollars.max() * 0.05
+        known = reachable & (np.arange(len(strikes)) < len(listed))
+        contracts[known] = values[known[: len(listed)]] / dollars[known]
+        usual = float(np.median(np.abs(contracts[known]))) if known.any() else 1000.0
+        added = np.arange(len(strikes)) >= len(listed)
+        round_number = np.isclose(strikes % (step * 5), 0)
+        contracts[added] = (usual * np.where(round_number, 1.5, 0.4) * np.sign(strikes - spot))[added]
+        missing = snapshot.net_gex - float(contracts @ dollars)
+        side = (strikes > spot) if missing > 0 else (strikes < spot)
+        weight = np.where(side, dollars, 0.0)
+        if weight.sum() > 0:
+            contracts += missing * weight / float(weight @ dollars)
+        return Book(
+            strikes=strikes,
+            contracts=contracts,
+            types=np.where(contracts > 0, "call", "put"),
+            volatility=volatility,
+            expires=np.full(len(strikes), expires.timestamp()),
+        )
 
     def ensure_snapshot_advanced_analytics(
         self,
@@ -849,10 +946,25 @@ class DemoDataService:
     @staticmethod
     def _normalize_now(now: datetime | None) -> datetime:
         if now is None:
-            return datetime.now(ET)
+            return DemoDataService._demo_clock(datetime.now(ET))
         if now.tzinfo is None:
             return now.replace(tzinfo=UTC).astimezone(ET)
         return now.astimezone(ET)
+
+    @staticmethod
+    def _demo_clock(now: datetime) -> datetime:
+        """Return the time the made-up session is at.
+
+        It follows the real one while the market is open. Most people try the demo when it is
+        closed, and a session that is over has nothing left to show, so then it plays the second
+        half of the last one, a minute every few seconds.
+        """
+        if is_market_open(now):
+            return now
+        day = get_current_trading_date(now)
+        half = (session_close(day) - session_open(day)) / 2
+        step = int(now.timestamp()) // WEBSOCKET_BUCKET_SECONDS
+        return session_open(day) + half + timedelta(minutes=step % (half // timedelta(minutes=1)))
 
     @staticmethod
     def _seed_for(symbol: str, trading_date: date) -> int:
@@ -864,16 +976,23 @@ class DemoDataService:
     def _traded_volume(symbol: str, trading_date: date) -> np.ndarray:
         """Contracts traded since the open, by side (calls, puts), strike group and time step.
 
-        Volume arrives in bursts that lean to calls and then to puts, like a real day. The activity
-        model reads jumps between captures, so volume that grew evenly would always score zero.
+        Volume arrives in bursts that set off more trades and then fade, and it leans to calls and
+        then to puts, like a real day. Volume that grew evenly would show the activity model nothing.
         """
         steps = SESSION_MINUTES * 60 // WEBSOCKET_BUCKET_SECONDS
         rng = np.random.default_rng(DemoDataService._seed_for(symbol, trading_date) + 1)
         shape = (2, VOLUME_GROUPS, steps)
         bursts = rng.exponential(90.0, shape) * (rng.random(shape) < 0.35)
         minutes = np.arange(steps) * WEBSOCKET_BUCKET_SECONDS / 60
-        lean = 0.8 * np.sin(minutes / 9 + rng.uniform(0, 2 * np.pi))
-        return np.cumsum(bursts * np.stack([1 + lean, 1 - lean])[:, None, :], axis=2)
+        lean = 0.3 * np.sin(minutes / 9 + rng.uniform(0, 2 * np.pi))
+        pace = np.empty((2, SESSION_MINUTES))
+        recent = np.ones(2)
+        keep = 0.5 ** (1 / DEMO_HALF_LIFE_MINUTES)
+        for minute in range(SESSION_MINUTES):
+            pace[:, minute] = (1 - DEMO_ECHO + DEMO_ECHO * recent) * rng.gamma(2.0, 0.5, 2)
+            recent = keep * recent + (1 - keep) * pace[:, minute]
+        pace = np.repeat(pace, steps // SESSION_MINUTES, axis=1)
+        return np.cumsum(bursts * (pace * np.stack([1 + lean, 1 - lean]))[:, None, :], axis=2)
 
     @staticmethod
     def _base_price_for(symbol: str) -> float:

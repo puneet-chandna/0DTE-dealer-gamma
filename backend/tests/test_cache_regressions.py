@@ -377,7 +377,7 @@ async def test_rest_websocket_and_background_share_fetch_and_background_still_pe
         websocket = asyncio.create_task(
             ws._get_gex_update(SimpleNamespace(data_provider="yfinance"), symbol="SPX")
         )
-        for _ in range(4):
+        for _ in range(8):
             await asyncio.sleep(0)
         assert next(iter(cache._inflight.values()))[1] == 3
         release.set()

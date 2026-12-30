@@ -1,12 +1,14 @@
 'use client';
 
 import { memo, useId, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
+import { signClass } from '@/components/ui/Figure';
+import { Hint } from '@/components/ui/Hint';
 import { useElementSize, type ElementSize } from '@/hooks/useElementSize';
+import { GLOSSARY } from '@/lib/glossary';
 import {
   cleanStrikes, formatClock, sessionDomain, splitAtGaps, strikeStep, strikesNearSpot,
   type StrikeExposure, type TimedValue,
 } from '@/lib/ladder';
-import { signClass } from '@/components/ui/Figure';
 import { formatGEX } from '@/lib/utils';
 
 export type StrikeRange = 'near' | 'all';
@@ -129,7 +131,8 @@ function LevelLines({ scale, spot, zero, from, to, labelX, rem, spotFrom }: {
   const tagWidth = rem * 5;
   const spotVisible = spot > low && spot < high;
   const zeroVisible = zero !== null && zero > low && zero < high;
-  const zeroBelow = zero !== null && zero < spot;
+  // Under its line when it would run into the price, or out of the top of the chart.
+  const zeroBelow = zero !== null && (zero < spot || y(zero) - y(high) < rem * 1.4);
   return <g>
     {zeroVisible && <>
       <line x1={from} x2={to} y1={y(zero)} y2={y(zero)} stroke="var(--text)" strokeOpacity={0.6} />
@@ -183,10 +186,10 @@ function PriceLadderComponent({ strikes, spot, zeroGamma, path, netGex, day, ran
 
   return <section className="ladder" aria-label="Price and gamma exposure by strike">
     <div className="ladder-head">
-      <h2>Price {dayLabel(day)}</h2>
+      <h2><Hint about={GLOSSARY.priceToday}>Price {dayLabel(day)}</Hint></h2>
       <p className="muted small" aria-hidden="true">{hover}</p>
       <div className="end">
-        <h2>Gamma by strike</h2>
+        <h2><Hint about={GLOSSARY.gammaByStrike}>Gamma by strike</Hint></h2>
         <div role="group" aria-label="Strike range" className="seg">
           <button type="button" aria-pressed={range === 'near'} onClick={() => onRangeChange('near')}>Near spot</button>
           <button type="button" aria-pressed={range === 'all'} onClick={() => onRangeChange('all')}>All with gamma</button>
@@ -195,6 +198,7 @@ function PriceLadderComponent({ strikes, spot, zeroGamma, path, netGex, day, ran
     </div>
     <div className="plot" ref={plotRef} onPointerMove={track} onPointerLeave={() => setPointer(null)}>
       {!sorted.length ? <div className="empty">{empty ?? <strong>No strikes in this capture</strong>}</div> : layout && <Plot layout={layout} spot={spot} zero={zeroGamma} pointer={pointer} label={describe(sorted, spot, zeroGamma)} netGex={netGex} day={day} />}
+      {layout && <h2 className="strip-name" style={{ left: layout.chartLeft, top: layout.netTop }}><Hint about={GLOSSARY.netGexToday}>Net GEX {dayLabel(day)}</Hint></h2>}
     </div>
     {sorted.length > 0 && <StrikeTable strikes={layout?.scale.strikes ?? strikesNearSpot(sorted, spot, 15)} />}
   </section>;
@@ -305,7 +309,6 @@ function NetGexStrip({ points, x, left, right, top, bottom, rem, day }: { day?: 
     <defs>{(['line', 'fill'] as const).map((part) => <linearGradient key={part} id={`${ink}-${part}`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={chartTop} y2={chartBottom}>
       {([[0, '--pos', 0.34], [0.5, '--pos', 0.06], [0.5, '--neg', 0.06], [1, '--neg', 0.34]] as const).map(([offset, colour, fade], index) => <stop key={index} offset={offset} stopColor={`var(${colour})`} stopOpacity={part === 'fill' ? fade : 1} />)}
     </linearGradient>)}</defs>
-    <text className="strong" x={left} y={top + rem * 1.7} style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 500 }}>Net GEX {dayLabel(day)}</text>
     {points.length > 0 && <text x={left + rem * (day ? 11 : 8.5)} y={top + rem * 1.7}>{points.length === 1 ? 'The line grows while the app is open.' : `Recorded since ${formatClock(points[0].minutes)}`}</text>}
     <line x1={left} x2={right} y1={middle} y2={middle} stroke="#4a4a46" />
     {splitAtGaps(points).map((segment) => segment.length > 1

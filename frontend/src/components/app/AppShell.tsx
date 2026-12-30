@@ -6,7 +6,6 @@ import { NavBar } from '@/components/ui/NavBar';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { formatGEX } from '@/lib/utils';
-import { useHawkesHistory, useHawkesSource } from '@/stores/hawkesHistoryStore';
 import { AppShellEffects } from './AppShellEffects';
 import { CommandMenu } from './CommandMenu';
 import { HelpDialog } from './HelpDialog';
@@ -21,18 +20,9 @@ function useLiveTitle() {
   }, [gexData, pathname]);
 }
 
-/** Remembers every Hawkes score from here, so the chart keeps filling whichever page is open. */
-function useHawkesRecorder() {
-  const { gexData } = useDashboardData();
-  const source = useHawkesSource();
-  const record = useHawkesHistory((state) => state.record);
-  useEffect(() => record(source, gexData), [gexData, record, source]);
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   useShortcuts();
   useLiveTitle();
-  useHawkesRecorder();
   return <div className="app">
     <AppShellEffects />
     <NavBar />

@@ -1,0 +1,46 @@
+/* The gamma map, trading activity and "if price stands still", on dealer flows and the dashboard. */
+.gamma-map { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.gamma-map .plot { cursor: crosshair; touch-action: pan-y; }
+.gamma-map .plot:focus-visible { outline-offset: -2px; }
+.gamma-map canvas { position: absolute; top: 0; left: 0; }
+.gamma-map .plot > svg { pointer-events: none; }
+.gamma-map .plot .halo { stroke: #141414; stroke-width: 3px; }
+.gamma-map .range text { fill: #fff; }
+.map-head { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1.6rem; min-height: 2.6rem; padding: .5rem 1.4rem 0; }
+.map-head h2 { font-size: 1.07rem; }
+.map-head .seg { margin-left: auto; }
+.map-key { display: flex; align-items: center; gap: .6rem; color: var(--text-2); font-size: .93rem; white-space: nowrap; }
+.map-key i { width: 9rem; height: .6rem; }
+.map-key .hint { margin-left: 1rem; }
+.map-key .rule { display: inline-block; width: 1.4rem; height: 2px; margin-right: .5rem; vertical-align: .28em; background: #fff; }
+.gamma-map.compact .map-key .hint { display: none; }
+.map-says { min-height: 2.9rem; padding: .35rem 1.4rem .7rem; font-size: 1.14rem; line-height: 1.45; color: var(--text-2); }
+.map-says strong { font-weight: 500; color: var(--text); }
+.gamma-map .profile-name { position: absolute; bottom: calc(100% + .35rem); color: var(--text-2); font-size: .93rem; text-align: center; }
+.gamma-map.compact .map-head { flex-wrap: nowrap; }
+.gamma-map.compact .map-says { min-height: 5rem; font-size: 1rem; }
+
+.seismograph, .stands-still { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.says { margin-bottom: .6rem; color: var(--text-2); }
+.seismograph .says, .stands-still .says { min-height: 2.9em; }
+.seismograph .plot, .stands-still .plot { min-height: 9rem; cursor: crosshair; touch-action: pan-y; }
+.seismograph .idle { background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.seismograph.compact .plot { flex: none; height: 6.5rem; min-height: 0; }
+.seismograph.compact .says { order: 1; min-height: 4.4em; margin: .7rem 0 0; }
+.stands-still .legend > i { border-radius: 2px; }
+.stands-still .legend { margin-top: .5rem; }
+
+.activity-panel { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem); gap: 1.8rem; }
+.activity-panel .found { display: grid; align-content: start; gap: 1rem; }
+.activity-panel .table th, .activity-panel .table td { padding-left: 1.2rem; white-space: nowrap; }
+.activity-panel .table th:first-child, .activity-panel .table td:first-child { padding-left: 0; }
+.activity-panel .table td { padding-block: .3rem; font-weight: 500; }
+.activity-panel .table td:first-child { font-weight: 400; }
+.activity-panel h3 { margin-bottom: .4rem; font-size: 1rem; color: var(--text-2); }
+.busiest li { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 3.6rem; align-items: center; gap: .8rem; padding: .12rem 0; }
+.busiest .track { margin: 0; height: .45rem; }
+.busiest b { font-weight: 500; text-align: right; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .busiest .track > i { transition: width 300ms ease-out; }
+}

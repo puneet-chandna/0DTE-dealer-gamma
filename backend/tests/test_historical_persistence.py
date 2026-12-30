@@ -1640,3 +1640,29 @@ async def test_retention_keeps_enough_calendar_history_for_30_trading_sessions(h
         await session.commit()
         days = (await session.execute(select(MarketSessionRecord.trading_date))).scalars().all()
     assert sorted(days) == [reference - timedelta(days=90), reference - timedelta(days=45)]
+
+
+@pytest.mark.asyncio
+async def test_latest_snapshot_is_found_past_a_run_of_unusable_ones(history_service):
+    """It reads a few captures at a time, so the answer can be on a later page."""
+    service, _ = history_service
+    start = datetime(2026, 3, 20, 15, 0, tzinfo=ET)
+    good = _with_metrics(_build_snapshot(start), is_replay_eligible=True)
+    captures = [good] + [
+        _with_metrics(
+            _build_snapshot(start + timedelta(minutes=minute)),
+            is_replay_eligible=False,
+            quality_flags=["insufficient_meaningful_strikes"],
+        )
+        for minute in range(1, 15)
+    ]
+    for capture in captures:
+        await service.persist_capture(
+            provider="yfinance", symbol="SPX", snapshot=capture, options_df=None
+        )
+
+    ask = {"provider": "yfinance", "symbol": "SPX", "replay_eligible_only": True}
+    found = await service.get_latest_snapshot(**ask)
+    assert found is not None and found.timestamp == start
+    assert found.gex_by_strike == good.gex_by_strike
+    assert await service.get_latest_snapshot(**{**ask, "symbol": "QQQ"}) is None

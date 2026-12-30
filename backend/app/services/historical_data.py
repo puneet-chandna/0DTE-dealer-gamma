@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.orm import raiseload, selectinload
+from sqlalchemy.orm import defer, raiseload, selectinload
 
 from app.core.analytics import TradingStrategy, VolatilityAnalyzer
 from app.core.base_provider import optional_market_number
@@ -904,23 +904,13 @@ class HistoricalDataService:
                     return None
                 return self._record_to_snapshot(replay_records[-1])
 
+            is_wanted = (
+                self._record_is_replay_eligible
+                if replay_eligible_only
+                else self._record_is_historically_usable
+            )
             async with self._get_session_factory()() as session:
-                if not replay_eligible_only:
-                    result = await session.execute(
-                        select(GEXSnapshotRecord)
-                        .options(selectinload(GEXSnapshotRecord.strike_points))
-                        .where(
-                            GEXSnapshotRecord.provider == provider_name,
-                            GEXSnapshotRecord.symbol == underlying,
-                        )
-                        .order_by(GEXSnapshotRecord.captured_at.desc())
-                    )
-                    for candidate in result.scalars():
-                        if self._record_is_historically_usable(candidate):
-                            return self._record_to_snapshot(candidate)
-                    return None
-
-                result = await session.execute(
+                newest_first = (
                     select(GEXSnapshotRecord)
                     .options(selectinload(GEXSnapshotRecord.strike_points))
                     .where(
@@ -929,10 +919,20 @@ class HistoricalDataService:
                     )
                     .order_by(GEXSnapshotRecord.captured_at.desc())
                 )
-                for candidate in result.scalars():
-                    if self._record_is_replay_eligible(candidate):
-                        return self._record_to_snapshot(candidate)
-                return None
+                # The answer is nearly always the first one, and reading the whole history with
+                # every strike takes seconds. So read a few, then twice as many each time.
+                read, page_size = 0, 4
+                while True:
+                    page = (
+                        await session.scalars(newest_first.offset(read).limit(page_size))
+                    ).all()
+                    for candidate in page:
+                        if is_wanted(candidate):
+                            return self._record_to_snapshot(candidate)
+                    if len(page) < page_size:
+                        return None
+                    read += page_size
+                    page_size *= 2
         except Exception as exc:
             logger.warning(
                 "Latest snapshot lookup failed for %s/%s: %s",
@@ -1187,6 +1187,43 @@ class HistoricalDataService:
                 return []
         except Exception as exc:
             logger.warning("Replay lookup failed for %s/%s: %s", provider_name, underlying, exc)
+            return []
+
+    async def get_raw_captures(
+        self,
+        *,
+        provider: str,
+        symbol: str,
+        after: datetime,
+        until: datetime,
+        limit: int,
+        newest_first: bool = False,
+        with_payload: bool = True,
+    ) -> list[RawOptionsSnapshotRecord]:
+        """Return full chains captured after one moment and no later than another.
+
+        A chain is over a hundred kilobytes. Pass with_payload=False to only learn which there are.
+        """
+        order = RawOptionsSnapshotRecord.captured_at
+        try:
+            async with self._get_session_factory()() as session:
+                result = await session.execute(
+                    select(RawOptionsSnapshotRecord)
+                    .options(
+                        *([] if with_payload else [defer(RawOptionsSnapshotRecord.payload)])
+                    )
+                    .where(
+                        RawOptionsSnapshotRecord.provider == provider.strip().lower(),
+                        RawOptionsSnapshotRecord.symbol == symbol.strip().upper(),
+                        RawOptionsSnapshotRecord.captured_at > after.astimezone(ET),
+                        RawOptionsSnapshotRecord.captured_at <= until.astimezone(ET),
+                    )
+                    .order_by(order.desc() if newest_first else order.asc())
+                    .limit(limit)
+                )
+                return list(result.scalars().all())
+        except Exception as exc:
+            logger.warning("Raw capture lookup failed for %s/%s: %s", provider, symbol, exc)
             return []
 
     async def _get_latest_raw_snapshot(

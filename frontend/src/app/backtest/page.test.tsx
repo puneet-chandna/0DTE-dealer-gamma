@@ -83,7 +83,7 @@ describe('BacktestPage reviewer demo validation', () => {
     expect(screen.getByText(/120 captured observations/)).toBeInTheDocument();
     expect(screen.getByText(/source quote freshness is unknown/i)).toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(2);
-    expect(screen.getByText('Trades closed, open').nextSibling).toHaveTextContent('7, 1');
+    expect(screen.getByText('Trades closed, open').closest('dt')!.nextSibling).toHaveTextContent('7, 1');
   });
 
   it('marks edited controls as a draft while keeping results tied to the submitted run', () => {
@@ -101,7 +101,7 @@ describe('BacktestPage reviewer demo validation', () => {
     fireEvent.click(screen.getByRole('button', { name: /run backtest/i }));
     expect(screen.getByText(/no trade closed, so there are no trade statistics/i)).toBeInTheDocument();
     for (const label of ['Win rate', 'Best trade', 'Worst trade', 'Average hold']) {
-      expect(screen.getByText(label).nextSibling).toHaveTextContent('—');
+      expect(screen.getByText(label).closest('dt')!.nextSibling).toHaveTextContent('—');
     }
   });
 

@@ -1,23 +1,25 @@
 'use client';
 
 import { Figure } from '@/components/ui/Figure';
+import { Hint } from '@/components/ui/Hint';
+import { GLOSSARY, type Explanation } from '@/lib/glossary';
 import { clamp } from '@/lib/plot';
 import { atrShare, bandPosition, changeOver, realisedVolatility, signed } from '@/lib/priceStats';
 import { atMoneyVolatility, impliedMove, sidesAt } from '@/lib/smile';
 import type { IVSurfacePoint, TechnicalIndicatorPoint } from '@/types';
 
-/** The words behind each number. The row shows the short name, and the sheet shows the whole meaning. */
-const MEANINGS = [
-  ['Implied volatility', 'How much movement option prices allow for, scaled to a year. Read at the current price, between the nearest put below it and the nearest call above.'],
-  ['Implied move', 'What a call and a put at the strike nearest the price cost together, as a share of the price. It is roughly the average move, up or down, that the options are priced for by the time they expire. The nearest expiry is used, normally today’s.'],
-  ['Put minus call', 'Volatility of a put 1% below the price minus a call 1% above it, in points. Above zero, a fall costs more to insure than an equal rise.'],
-  ['Realised volatility', 'How much daily closes have actually moved over the last 20 sessions, today so far included, scaled to a year of 252 sessions. Compare it with implied volatility.'],
-  ['Change', 'The last close against the first one in the chosen period.'],
-  ['Place in the bands', 'Where the last close sits between the Bollinger bands, which are two standard deviations either side of a 20-bar average. 0% is the lower band, 100% the upper.'],
-  ['RSI', 'Relative strength index over 14 bars. It compares the size of recent rises with recent falls, from 0 to 100. Readings over 70 or under 30 are unusual.'],
-  ['ATR', 'Average true range over 14 bars: how far price usually travels in one bar, as a share of the price.'],
-] as const;
-type Name = (typeof MEANINGS)[number][0];
+/** The row, in the order it reads. The sheet explains the same names, for people who can't hover. */
+const NAMES = {
+  'Implied volatility': GLOSSARY.impliedVolatility,
+  'Implied move': GLOSSARY.impliedMove,
+  'Put minus call': GLOSSARY.putMinusCall,
+  'Realised volatility': GLOSSARY.realisedVolatility,
+  Change: GLOSSARY.change,
+  'Place in the bands': GLOSSARY.placeInBands,
+  RSI: GLOSSARY.rsi,
+  ATR: GLOSSARY.atr,
+} satisfies Record<string, Explanation>;
+type Name = keyof typeof NAMES;
 
 const PERIOD_NAMES: Record<string, string> = { '5d': '5-day', '1mo': '1-month', '3mo': '3-month', '6mo': '6-month', '1y': '1-year' };
 
@@ -54,20 +56,20 @@ export function KeyNumbers({ surface = [], spot = 0, prices = [], dailyCloses = 
     { name: 'ATR', value: atr === null ? '—' : `${atr.toFixed(2)}%`, note: last?.atr ? `${last.atr.toFixed(2)} a bar` : 'of the price, a bar' },
   ];
   return <dl className="key" aria-label="Key numbers">
-    {cells.map(({ name, label, value, note, gauge }) => <div key={name} title={MEANINGS.find(([term]) => term === name)![1]}>
-      <dt>{label ?? name}</dt>
+    {cells.map(({ name, label, value, note, gauge }) => <div key={name}>
+      <dt><Hint about={NAMES[name]}>{label ?? name}</Hint></dt>
       <dd><Figure>{value}</Figure>{gauge ?? null}<small>{note}</small></dd>
     </div>)}
   </dl>;
 }
 
-/** Every term in the row in full, for people who can't hover. */
+/** Every term in the row in full. */
 export function Meanings() {
   return <>
     <button type="button" className="textlink" popoverTarget="key-meanings">What these mean</button>
     <div id="key-meanings" popover="auto" className="overlay meanings" role="dialog" aria-label="What the numbers mean">
       <div className="pane-head"><h2>What the numbers mean</h2><button type="button" className="btn end" popoverTarget="key-meanings" popoverTargetAction="hide">Close</button></div>
-      <dl>{MEANINGS.map(([term, meaning]) => <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>)}</dl>
+      <dl>{Object.values<Explanation>(NAMES).map(({ title, plain, pro }) => <div key={title}><dt>{title}</dt><dd>{plain} {pro && <small>{pro}</small>}</dd></div>)}</dl>
       <p className="muted small">They describe prices that have already been quoted. None of them says what happens next.</p>
     </div>
   </>;

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import AnalyticsPage from './page';
 import type { DataProviderInfo } from '@/types';
@@ -91,7 +91,7 @@ describe('AnalyticsPage key numbers and layers', () => {
   const day = (index: number, close: number) => ({ timestamp: `2026-12-${String(index + 1).padStart(2, '0')}T00:00:00-05:00`, close, atr: 7, rsi: 61.2, bb_upper: 720, bb_mid: 700, bb_lower: 680 });
   const bars = Array.from({ length: 22 }, (_, index) => day(index, 700));
   const option = (type: string, moneyness: number, iv: number) => ({ type, strike: 5000 * (1 + moneyness), moneyness, iv, mid_price: 10 });
-  const number = (name: string) => screen.getByText(name, { selector: '.key dt' }).nextSibling;
+  const number = (name: string) => screen.getByText(name, { selector: '.key dt *' }).closest('dt')!.nextSibling;
 
   beforeEach(() => {
     mockIV.error = null;
@@ -165,13 +165,13 @@ describe('AnalyticsPage key numbers and layers', () => {
   it('hides a layer, and remembers it', () => {
     const { unmount } = render(<AnalyticsPage />);
     expect(screen.getByTestId('layers')).toHaveTextContent('bands moves rsi atr');
-    fireEvent.click(screen.getByRole('button', { name: 'RSI' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show on the chart' })).getByRole('button', { name: 'RSI' }));
     expect(screen.getByTestId('layers')).toHaveTextContent('bands moves atr');
-    expect(screen.getByRole('button', { name: 'RSI' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(screen.getByRole('group', { name: 'Show on the chart' })).getByRole('button', { name: 'RSI' })).toHaveAttribute('aria-pressed', 'false');
     unmount();
     expect(JSON.parse(localStorage.getItem('rehedge-analytics-view')!).state.layers).toEqual({ bands: true, moves: true, rsi: false, atr: true });
     render(<AnalyticsPage />);
     expect(screen.getByTestId('layers')).toHaveTextContent('bands moves atr');
-    fireEvent.click(screen.getByRole('button', { name: 'RSI' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show on the chart' })).getByRole('button', { name: 'RSI' }));
   });
 });

@@ -22,6 +22,7 @@
 .analytics-page .meanings dl { display: grid; gap: .9rem; margin: .9rem 0 1.4rem; }
 .analytics-page .meanings dt { font-weight: 500; }
 .analytics-page .meanings dd { color: var(--text-2); line-height: 1.55; }
+.analytics-page .meanings small { display: block; font-size: .93rem; color: var(--text-3); }
 
 /* The price history leads. The two option charts stand beside it. */
 .analytics-page .board { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); grid-template-rows: minmax(17rem, 1fr) minmax(15rem, .9fr); }
