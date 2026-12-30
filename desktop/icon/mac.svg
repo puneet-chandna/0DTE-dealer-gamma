@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- icon.svg on Apple's grid: the body is 824 of 1024, so it is as big as its neighbours in the Dock. -->
+  <rect x="100" y="100" width="824" height="824" rx="185.4" fill="#141414"/>
+  <g transform="translate(512 512) scale(.9196) translate(-512 -512)">
+    <g fill="#6fb3cb"><rect x="536" y="232" width="150" height="88"/><rect x="536" y="352" width="268" height="88"/></g>
+    <g fill="#dc793e"><rect x="220" y="592" width="268" height="88"/><rect x="348" y="712" width="140" height="88"/></g>
+    <rect x="160" y="497" width="704" height="38" fill="#f8c63d"/>
+  </g>
+</svg>

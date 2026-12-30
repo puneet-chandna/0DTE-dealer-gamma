@@ -16,9 +16,9 @@ export const onMap = (path: TimedValue[], field: DealerField): PricePoint[] =>
 
 /** The gamma map beside the price chart, where the window has room for both. */
 export function FlowPane({ path }: { path: TimedValue[] }) {
-  const { field, ended } = useDealerMap();
+  const { field, ended, isPending } = useDealerMap();
   return <section className="pane flow-beside" aria-label="Rest of the session">
-    {field && <>
+    {!field ? <p className="empty" role="status">{isPending ? 'Pricing the rest of the session' : 'No gamma map for this capture'}</p> : <>
       <ChartErrorBoundary chartName="The gamma map"><GammaMap field={field} path={onMap(path, field)} ended={ended} compact /></ChartErrorBoundary>
       <div className="still-pane">
         <h2><Hint about={GLOSSARY.standsStill}>If price stands still</Hint></h2>

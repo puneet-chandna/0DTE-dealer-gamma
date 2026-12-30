@@ -26,6 +26,7 @@ FRESH = timedelta(minutes=3)
 # A chain can come back with most of its volatilities missing. The one before it will do.
 CHAINS_TRIED = 5
 CAPTURES_AT_ONCE = 25
+MOST_CAPTURES = 1000  # A session of one a minute, with room to spare
 KEPT = 8
 YAHOO_DELAY_MINUTES = 15
 
@@ -184,7 +185,16 @@ class FlowService:
                     return day
 
     async def _prices(self, provider: str, symbol: str, until: datetime) -> list[float]:
-        return (await self._volume_day(provider, symbol, until.date())).until(until).spots
+        """Return the prices of the session so far, without reading the chains they came with."""
+        captures = await get_historical_data_service().get_raw_captures(
+            provider=provider,
+            symbol=symbol,
+            after=session_open(until.date()),
+            until=until,
+            limit=MOST_CAPTURES,
+            with_payload=False,
+        )
+        return [float(capture.spot_price) for capture in captures]
 
 
 def _keep_newest(kept: dict[Any, Any], count: int) -> None:

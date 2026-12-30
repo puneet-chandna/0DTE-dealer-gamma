@@ -14,4 +14,5 @@
 @container flows (max-width: 700px) {
   .activity-panel { grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
   .map-says { min-height: 5.6rem; }
+  .map-key .hint { margin-left: 0; }
 }

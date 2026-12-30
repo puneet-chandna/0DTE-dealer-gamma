@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.services.historical_data as historical_data_module
@@ -1666,3 +1666,44 @@ async def test_latest_snapshot_is_found_past_a_run_of_unusable_ones(history_serv
     assert found is not None and found.timestamp == start
     assert found.gex_by_strike == good.gex_by_strike
     assert await service.get_latest_snapshot(**{**ask, "symbol": "QQQ"}) is None
+
+
+@pytest.mark.asyncio
+async def test_replay_reads_only_the_day_it_uses(history_service):
+    """The history grows every day the app is used, so older days must stay in the database."""
+    service, session_factory = history_service
+    for day in (24, 25, 26):
+        await service.persist_capture(
+            provider="yfinance",
+            symbol="SPX",
+            snapshot=_with_metrics(
+                _build_snapshot(datetime(2026, 3, day, 15, 58, 0, tzinfo=ET), spot_price=5900.0 + day),
+                is_replay_eligible=True,
+                capture_quality=0.99,
+            ),
+            options_df=_build_options_df(),
+            force_raw_capture=True,
+        )
+
+    read = []
+    engine = session_factory.kw["bind"].sync_engine
+
+    def note(_connection, _cursor, statement, *_):
+        if statement.startswith("SELECT gex_"):
+            read.append(statement)
+
+    event.listen(engine, "before_cursor_execute", note)
+    try:
+        latest = await service.get_latest_timestamp(
+            provider="yfinance", symbol="SPX", prefer_replay=True
+        )
+        surface = await service.get_iv_surface(
+            provider="yfinance", symbol="SPX", prefer_replay=True
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", note)
+
+    assert latest is not None and latest.day == 26
+    assert surface is not None and surface["spot_price"] == 5926.0
+    assert len(read) == 2, "one day read for each question"
+    assert not any("gex_by_strike_points" in statement for statement in read)

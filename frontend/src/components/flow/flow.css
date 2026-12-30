@@ -1,5 +1,5 @@
 /* The gamma map, trading activity and "if price stands still", on dealer flows and the dashboard. */
-.gamma-map { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.gamma-map { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .gamma-map .plot { cursor: crosshair; touch-action: pan-y; }
 .gamma-map .plot:focus-visible { outline-offset: -2px; }
 .gamma-map canvas { position: absolute; top: 0; left: 0; }
@@ -9,15 +9,17 @@
 .map-head { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1.6rem; min-height: 2.6rem; padding: .5rem 1.4rem 0; }
 .map-head h2 { font-size: 1.07rem; }
 .map-head .seg { margin-left: auto; }
-.map-key { display: flex; align-items: center; gap: .6rem; color: var(--text-2); font-size: .93rem; white-space: nowrap; }
+.map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; color: var(--text-2); font-size: .93rem; white-space: nowrap; }
 .map-key i { width: 9rem; height: .6rem; }
-.map-key .hint { margin-left: 1rem; }
+.map-key .hint { margin-left: .8rem; }
 .map-key .rule { display: inline-block; width: 1.4rem; height: 2px; margin-right: .5rem; vertical-align: .28em; background: #fff; }
 .gamma-map.compact .map-key .hint { display: none; }
 .map-says { min-height: 2.9rem; padding: .35rem 1.4rem .7rem; font-size: 1.14rem; line-height: 1.45; color: var(--text-2); }
 .map-says strong { font-weight: 500; color: var(--text); }
 .gamma-map .profile-name { position: absolute; bottom: calc(100% + .35rem); color: var(--text-2); font-size: .93rem; text-align: center; }
-.gamma-map.compact .map-head { flex-wrap: nowrap; }
+.gamma-map.compact .map-head { flex-wrap: nowrap; justify-content: space-between; gap: 1rem; white-space: nowrap; }
+.gamma-map.compact .map-key { flex-wrap: nowrap; }
+.gamma-map.compact .map-key i { width: 4rem; }
 .gamma-map.compact .map-says { min-height: 5rem; font-size: 1rem; }
 
 .seismograph, .stands-still { flex: 1; min-height: 0; display: flex; flex-direction: column; }
