@@ -93,7 +93,7 @@
       $s.process = $null
     }
 
-    if (-not (Get-Command uv -CommandType Application -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
       Set-Now 'Installing uv, which gives the app its own Python' 0.01 0.12 6
       # In a PowerShell of its own, because uv refuses to install where Windows blocks scripts, and it does by default.
       Invoke-Program (Get-Process -Id $PID).Path @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://astral.sh/uv/install.ps1 | iex') 'uv could not be installed. See https://docs.astral.sh/uv.'
@@ -103,7 +103,7 @@
     Get-ReleaseFile "rehedge-$($s.version)-py3-none-any.whl" 0.13 0.2
     Get-ReleaseFile 'constraints.txt' 0.2 0.22 # The library versions this release was tested with.
     Set-Now 'Setting up its own Python and libraries' 0.22 1 'uv'
-    Invoke-Program (Get-Command uv -CommandType Application | Select-Object -First 1).Source @('tool', 'install', '--force', '--python', '3.12', '--constraints', (Join-Path $s.work 'constraints.txt'), (Join-Path $s.work "rehedge-$($s.version)-py3-none-any.whl")) 'uv could not install the app.'
+    Invoke-Program (Get-Command uv).Source @('tool', 'install', '--force', '--python', '3.12', '--constraints', (Join-Path $s.work 'constraints.txt'), (Join-Path $s.work "rehedge-$($s.version)-py3-none-any.whl")) 'uv could not install the app.'
   }
 
   # --- What people see ----------------------------------------------------------------------
@@ -487,7 +487,7 @@
 
   # What is installed now: a version, or nothing.
   function Get-InstalledVersion {
-    if (-not (Get-Command uv -CommandType Application -ErrorAction SilentlyContinue)) { return }
+    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { return }
     $ErrorActionPreference = 'Continue' # Windows PowerShell takes anything uv says on the side for an error.
     & uv tool list 2>$null | Where-Object { $_ -match '^rehedge v(\S+)' } | ForEach-Object { $Matches[1] }
   }
@@ -503,7 +503,7 @@
 
     # uv puts itself and the app there, often without this window knowing yet.
     $usual = $env:Path
-    if (-not (Get-Command uv -CommandType Application -ErrorAction SilentlyContinue) -and (Test-Path "$HOME\.local\bin\uv.exe")) { $env:Path = "$env:Path;$HOME\.local\bin" }
+    if (-not (Get-Command uv -ErrorAction SilentlyContinue) -and (Test-Path "$HOME\.local\bin\uv.exe")) { $env:Path = "$env:Path;$HOME\.local\bin" }
     $version = $env:REHEDGE_VERSION
     if (-not $version) {
       try { $page = (Invoke-WebRequest -UseBasicParsing -Method Head "$releases/latest").BaseResponse } catch { throw "Could not reach $releases." }
@@ -548,7 +548,7 @@
       $words = if ($old) { "Updated Rehedge $old to $version." } else { "Rehedge $version is installed." }
       $lines = @('Start it with: rehedge')
       $here = $env:Path; $env:Path = $usual
-      if (-not (Get-Command rehedge -CommandType Application -ErrorAction SilentlyContinue)) { $lines += "If it is not found, run 'uv tool update-shell' and open a new terminal." }
+      if (-not (Get-Command rehedge -ErrorAction SilentlyContinue)) { $lines += "If it is not found, run 'uv tool update-shell' and open a new terminal." }
       $env:Path = $here
       if ($draw) { Write-Host "  $esc[38;5;67m$([char]0x221A) $esc[0;1m$words$esc[0m" } else { Write-Host "  $words" -ForegroundColor DarkCyan }
       foreach ($text in $lines) { Write-Host "  $(if ($draw) { '  ' })$($text -replace '^(Start it with: )(.+)', $(if ($draw) { "`$1$esc[1m`$2$esc[0m" } else { '$1$2' }))" }

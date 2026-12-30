@@ -109,21 +109,6 @@ jobs:
         run: |
           python -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
           curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8733/install.sh
-      - name: Temporary, what Windows PowerShell spends its first seconds on
-        if: matrix.shell == 'powershell'
-        shell: powershell
-        run: |
-          function Time($what, $do) { $t = [Diagnostics.Stopwatch]::StartNew(); & $do | Out-Null; "$what $($t.ElapsedMilliseconds) ms" }
-          Time 'irm' { $script:text = irm http://127.0.0.1:8733/install.ps1 }
-          Time 'read the script' { [scriptblock]::Create($text) }
-          Time 'look for uv as a program' { Get-Command uv -CommandType Application -ErrorAction SilentlyContinue }
-          Time 'look for it again' { Get-Command uv -CommandType Application -ErrorAction SilentlyContinue }
-          Time 'look for uvy as anything' { Get-Command uvy -ErrorAction SilentlyContinue }
-          Time 'where.exe' { where.exe /q uv }
-          Time 'New-Item' { New-Item -ItemType Directory "$env:TEMP\x1" }
-          Time 'Write-Host' { Write-Host 'x' }
-          Time 'worker' { $w = [PowerShell]::Create(); $w.AddScript('1').Invoke() }
-          exit 0
       - name: Install an older version
         run: REHEDGE_VERSION=$OLDER python scripts/test_installers.py record install.cast install SIZE=30x120 -- ${{ matrix.shell }} -NoLogo -NoProfile -Command "$INSTALLER"
       - name: Update it from Command Prompt
