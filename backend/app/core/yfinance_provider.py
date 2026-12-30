@@ -210,6 +210,11 @@ class YFinanceClient(DataProvider):
             logger.error(f"Error fetching expirations: {e}")
             return []
 
+    @staticmethod
+    def _yahoo_answered(ticker: yf.Ticker) -> bool:
+        """yfinance reports a refused request as no options. Only a real answer brings a quote."""
+        return bool(getattr(ticker, "_underlying", None))
+
     async def get_options_chain_snapshot(
         self,
         underlying: str = "SPX",
@@ -242,6 +247,9 @@ class YFinanceClient(DataProvider):
             expirations = await loop.run_in_executor(None, lambda: ticker.options)
 
             if not expirations:
+                if not self._yahoo_answered(ticker):
+                    await self.get_spot_price(underlying)  # Raises when Yahoo doesn't know it.
+                    raise ValueError("Yahoo did not send the options")
                 logger.warning(f"No expirations available for {ticker_symbol}")
                 return pd.DataFrame()
 
@@ -255,7 +263,13 @@ class YFinanceClient(DataProvider):
                 logger.info(f"Target expiration {exp_str} not available, using {target_exp}")
 
             # Fetch options chain
+            ticker._underlying = {}
             chain = await loop.run_in_executor(None, lambda: ticker.option_chain(target_exp))
+            if chain.calls is None or chain.puts is None:
+                if not self._yahoo_answered(ticker):
+                    raise ValueError("Yahoo did not send the options")
+                logger.warning(f"Empty options chain for {ticker_symbol} exp {target_exp}")
+                return pd.DataFrame()
 
             received_at = datetime.now(ET).isoformat()
             # Combine calls and puts into single DataFrame
@@ -335,6 +349,8 @@ class YFinanceClient(DataProvider):
 
             return df
 
+        except SymbolNotFoundError:
+            raise
         except Exception as e:
             logger.error(f"Error fetching options chain: {e}")
             raise ValueError(f"Failed to fetch options chain: {e}") from e

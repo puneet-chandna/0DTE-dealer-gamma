@@ -44,6 +44,9 @@ If auto-detection fails, set manually in Railway dashboard:
 | Pre-deploy Command | `alembic upgrade head`                         |
 | Start Command  | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --forwarded-allow-ips='*'` |
 
+Updating from 0.9.0 with saved captures? Stop the old deployment first. Railway keeps it running while
+the new one starts, and a capture it saves after the pre-deploy command has run is not converted.
+
 ### Step 3: Add PostgreSQL Database
 
 1. In your Railway project, click **"New"** → **"Database"** → **"PostgreSQL"**
