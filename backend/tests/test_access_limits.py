@@ -87,10 +87,43 @@ def test_stream_stops_accepting_at_the_cap(monkeypatch):
     assert opens({})
 
 
-@pytest.mark.parametrize("symbol", ["", "A B", "../etc", "X" * 13, "SPX'--"])
+@pytest.mark.parametrize("symbol", ["", "A B", "../etc", "A/../B", "X" * 33, "SPX'--"])
 def test_text_that_is_not_a_symbol_never_reaches_a_data_source(symbol):
     for path in ("/api/gex/current", "/api/data/spot-price", "/api/data/options-chain"):
         assert client.get(path, params={"symbol": symbol}).status_code == 400
+
+
+@pytest.mark.parametrize("symbol", ["spx", "BRK-B", "BRK/B", "^GSPC", "ES=F", "AAPL270617C00200000"])
+def test_every_kind_of_real_symbol_is_looked_up(symbol, monkeypatch):
+    provider = AsyncMock(provider_name="fake")
+    provider.get_spot_price.return_value = 12.5
+    monkeypatch.setattr("app.api.routes.data.get_data_client", lambda _: provider)
+
+    reply = client.get("/api/data/spot-price", params={"symbol": symbol})
+
+    assert reply.status_code == 200
+    provider.get_spot_price.assert_awaited_once()
+
+
+def test_two_pages_opening_together_do_not_share_the_last_place(monkeypatch):
+    settings = Settings(_env_file=None, ws_max_connections=1)
+    monkeypatch.setattr(ws, "get_settings", lambda: settings)
+
+    def page():
+        socket = AsyncMock()
+        socket.headers, socket.query_params = {}, {"demo": "true"}
+        socket.accept.side_effect = lambda: asyncio.sleep(0.01)
+        socket.receive_text.side_effect = WebSocketDisconnect(1000)
+        return socket
+
+    async def open_both(pages):
+        await asyncio.gather(*map(ws.websocket_gex_stream, pages))
+
+    pages = [page(), page()]
+    asyncio.run(open_both(pages))
+
+    assert [socket.accept.await_count for socket in pages] == [1, 0]
+    assert ws.manager.connection_count == 0
 
 
 def test_stream_ends_with_its_client_while_the_data_source_is_failing(monkeypatch):

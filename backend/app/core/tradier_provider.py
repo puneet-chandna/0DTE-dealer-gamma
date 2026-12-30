@@ -14,7 +14,12 @@ from zoneinfo import ZoneInfo
 import httpx
 import pandas as pd
 
-from app.core.base_provider import DataProvider, SymbolNotFoundError, optional_market_number
+from app.core.base_provider import (
+    DataProvider,
+    SymbolNotFoundError,
+    UnknownSymbols,
+    optional_market_number,
+)
 from app.core.constants import STRIKE_RANGE_PERCENT
 from app.core.data_acquisition import (
     RateLimiter,
@@ -74,6 +79,7 @@ class TradierClient(DataProvider):
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
         self._rate_limiter = RateLimiter(calls_per_minute=calls_per_minute)
+        self._unknown_symbols = UnknownSymbols()
         self._client = httpx.AsyncClient(
             base_url=self._base_url,
             headers={
@@ -137,6 +143,7 @@ class TradierClient(DataProvider):
         the ``last`` field; if that is ``None`` we fall back to the
         ``close`` or ``prevclose`` field.
         """
+        self._unknown_symbols.check(symbol)
         data = await self._request(
             "/markets/quotes",
             params={"symbols": symbol.upper(), "greeks": "false"},
@@ -145,6 +152,7 @@ class TradierClient(DataProvider):
         quotes = data.get("quotes") or {}
         quote = quotes.get("quote")
         if quote is None and quotes.get("unmatched_symbols"):
+            self._unknown_symbols.add(symbol)
             raise SymbolNotFoundError(symbol)
 
         # Tradier responses can flip between an object and a list depending
@@ -165,6 +173,7 @@ class TradierClient(DataProvider):
 
     async def get_expirations(self, underlying: str = "SPX") -> list[str]:
         """Fetch available option expiration dates."""
+        self._unknown_symbols.check(underlying)
         data = await self._request(
             "/markets/options/expirations",
             params={

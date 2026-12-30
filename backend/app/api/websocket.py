@@ -49,10 +49,10 @@ class ConnectionManager:
         self._lock = asyncio.Lock()
 
     async def connect(self, websocket: WebSocket) -> None:
-        """Accept and register a new WebSocket connection."""
+        """Register and accept a new WebSocket connection."""
+        # First, and without waiting for anything, so that two pages can't share the last place.
+        self.active_connections.append(websocket)
         await websocket.accept()
-        async with self._lock:
-            self.active_connections.append(websocket)
         logger.info(f"Client connected. Total connections: {len(self.active_connections)}")
 
     async def disconnect(self, websocket: WebSocket) -> None:
@@ -507,9 +507,8 @@ async def websocket_gex_stream(websocket: WebSocket) -> None:
         await websocket.close(code=1008, reason=refusal)
         return
 
-    await manager.connect(websocket)
-
     try:
+        await manager.connect(websocket)
         # Send initial connection message
         await websocket.send_json(
             {

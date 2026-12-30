@@ -45,6 +45,8 @@ class TestYFinanceClient:
         for _ in range(2):
             with pytest.raises(SymbolNotFoundError, match="No market data for 'ZZZZ'"):
                 await client.get_spot_price("ZZZZ")
+        with pytest.raises(SymbolNotFoundError):
+            await client.get_options_chain_snapshot("ZZZZ")
         assert lookups == ["ZZZZ"]
 
     @pytest.mark.parametrize(

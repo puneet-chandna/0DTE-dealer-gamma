@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import pandas as pd
 import pytest
 
+from app.core.base_provider import SymbolNotFoundError
 from app.core.tradier_provider import TradierClient
 
 
@@ -21,6 +22,21 @@ async def test_get_spot_price_uses_last_close_or_prevclose():
         await client.close()
 
     assert price == 5012.5
+
+
+@pytest.mark.asyncio
+async def test_unknown_symbol_is_not_looked_up_again():
+    client = TradierClient(api_key="test-key")
+    client._request = AsyncMock(return_value={"quotes": {"unmatched_symbols": {"symbol": "ZZZZ"}}})
+
+    try:
+        for lookup in (client.get_spot_price, client.get_spot_price, client.get_options_chain_snapshot):
+            with pytest.raises(SymbolNotFoundError):
+                await lookup("ZZZZ")
+    finally:
+        await client.close()
+
+    client._request.assert_awaited_once()
 
 
 @pytest.mark.asyncio

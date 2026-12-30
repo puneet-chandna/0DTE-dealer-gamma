@@ -7,15 +7,18 @@ Provides delayed Yahoo options data; SPY may be used as an SPX proxy.
 import asyncio
 import logging
 from datetime import date, datetime
-from math import inf
-from time import monotonic
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
 from yfinance.exceptions import YFTickerMissingError
 
-from app.core.base_provider import DataProvider, SymbolNotFoundError, optional_market_number
+from app.core.base_provider import (
+    DataProvider,
+    SymbolNotFoundError,
+    UnknownSymbols,
+    optional_market_number,
+)
 from app.core.constants import CONTRACT_MULTIPLIER, STRIKE_RANGE_PERCENT
 from app.core.data_acquisition import (
     RateLimiter,
@@ -27,7 +30,6 @@ from app.core.quote_volatility import IMPLIED_VOL_METHOD, volatility_from_quotes
 
 logger = logging.getLogger(__name__)
 
-UNKNOWN_SYMBOL_SECONDS = 300
 
 # Eastern Time timezone
 ET = ZoneInfo("America/New_York")
@@ -72,7 +74,7 @@ class YFinanceClient(DataProvider):
             use_spy_as_proxy: If True, use SPY options as proxy for SPX.
         """
         self._rate_limiter = RateLimiter(calls_per_minute=calls_per_minute)
-        self._unknown_symbols: dict[str, float] = {}
+        self._unknown_symbols = UnknownSymbols()
         self.use_spy_as_proxy = use_spy_as_proxy
 
         logger.info(
@@ -121,9 +123,7 @@ class YFinanceClient(DataProvider):
             if "symbol may be delisted" not in str(error):
                 raise
             # Remembered here so it counts even if the request that asked has given up.
-            if len(self._unknown_symbols) >= 1000:
-                self._unknown_symbols.clear()
-            self._unknown_symbols[symbol] = monotonic()
+            self._unknown_symbols.add(symbol)
             return None
         if len(closes) == 0:
             raise ValueError("Yahoo sent no price")
@@ -144,8 +144,7 @@ class YFinanceClient(DataProvider):
             ValueError: If price cannot be fetched.
         """
         ticker_symbol = self._get_ticker_symbol(symbol)
-        if monotonic() - self._unknown_symbols.get(ticker_symbol, -inf) < UNKNOWN_SYMBOL_SECONDS:
-            raise SymbolNotFoundError(symbol)
+        self._unknown_symbols.check(ticker_symbol)
 
         await self._rate_limiter.acquire()
 
@@ -183,9 +182,9 @@ class YFinanceClient(DataProvider):
         Returns:
             List of expiration dates as strings (YYYY-MM-DD).
         """
-        await self._rate_limiter.acquire()
-
         ticker_symbol = self._get_ticker_symbol(underlying)
+        self._unknown_symbols.check(ticker_symbol)
+        await self._rate_limiter.acquire()
 
         try:
             loop = asyncio.get_event_loop()
@@ -215,9 +214,9 @@ class YFinanceClient(DataProvider):
         Returns:
             DataFrame with options chain data.
         """
-        await self._rate_limiter.acquire()
-
         ticker_symbol = self._get_ticker_symbol(underlying)
+        self._unknown_symbols.check(ticker_symbol)
+        await self._rate_limiter.acquire()
 
         if expiration_date is None:
             expiration_date = get_current_trading_date()

@@ -2,19 +2,19 @@
 
 import re
 
-from fastapi import HTTPException, Query
+from fastapi import HTTPException, Query, Request
 
 from app.core.base_provider import SymbolNotFoundError
 from app.core.provider_registry import ProviderRegistry
 
-SYMBOL = re.compile(r"[A-Z0-9^][A-Z0-9.^=-]{0,11}", re.IGNORECASE)
+# Covers BRK-B, BRK/B, ^GSPC, ES=F and option contracts such as AAPL270617C00200000.
+SYMBOL = re.compile(r"(?=.{1,32}$)[A-Z0-9^][A-Z0-9.^=-]*(/[A-Z0-9]+)?", re.IGNORECASE)
 
 
-async def validate_provider_query(
-    provider: str | None = Query(None), symbol: str = Query("SPX")
-) -> None:
+async def validate_provider_query(request: Request, provider: str | None = Query(None)) -> None:
     """Reject unknown providers and text that can't be a symbol before asking a data source."""
-    if not SYMBOL.fullmatch(symbol.strip()):
+    symbol = request.query_params.get("symbol")
+    if symbol is not None and not SYMBOL.fullmatch(symbol.strip()):
         raise HTTPException(status_code=400, detail="That is not a valid symbol")
     try:
         ProviderRegistry.resolve_provider_name(provider)
