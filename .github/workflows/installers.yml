@@ -85,14 +85,6 @@ jobs:
           # Without a terminal, and with nothing new to install.
           sh -c "$INSTALLER" | tee again.txt
           grep "already installed" again.txt
-      - name: Temporary, how steady is the clock on a Mac
-        if: matrix.name == 'mac-command'
-        run: |
-          perl -MTime::HiRes=time -e 'for my $s (0.05, 0.02, 0.005) { my @g; for (1..60) { my $t = time; select undef, undef, undef, $s; push @g, int 1000 * (time - $t) } @g = sort { $a <=> $b } @g; print "wait $s: median $g[30] ms, 90% $g[54], longest $g[59]\n" }'
-          perl -MTime::HiRes=time -e 'my @g; for (1..60) { my $t = time; system "sleep 0.05"; push @g, int 1000 * (time - $t) } @g = sort { $a <=> $b } @g; print "sleep 0.05: median $g[30] ms, 90% $g[54], longest $g[59]\n"'
-          sed 's/^      ticks = .*/      ticks = "yes"/' scripts/install.sh > fast.sh
-          python3 scripts/test_installers.py record flatout.cast install $LOOK -- sh fast.sh --again
-          sysctl -n hw.ncpu machdep.cpu.brand_string; uptime
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "${{ matrix.name }}", path: "*.cast", retention-days: 14 }
@@ -117,6 +109,21 @@ jobs:
         run: |
           python -m http.server 8733 --bind 127.0.0.1 -d scripts > /dev/null 2>&1 &
           curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8733/install.sh
+      - name: Temporary, what Windows PowerShell spends its first seconds on
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: |
+          function Time($what, $do) { $t = [Diagnostics.Stopwatch]::StartNew(); & $do | Out-Null; "$what $($t.ElapsedMilliseconds) ms" }
+          Time 'irm' { $script:text = irm http://127.0.0.1:8733/install.ps1 }
+          Time 'read the script' { [scriptblock]::Create($text) }
+          Time 'look for uv as a program' { Get-Command uv -CommandType Application -ErrorAction SilentlyContinue }
+          Time 'look for it again' { Get-Command uv -CommandType Application -ErrorAction SilentlyContinue }
+          Time 'look for uvy as anything' { Get-Command uvy -ErrorAction SilentlyContinue }
+          Time 'where.exe' { where.exe /q uv }
+          Time 'New-Item' { New-Item -ItemType Directory "$env:TEMP\x1" }
+          Time 'Write-Host' { Write-Host 'x' }
+          Time 'worker' { $w = [PowerShell]::Create(); $w.AddScript('1').Invoke() }
+          exit 0
       - name: Install an older version
         run: REHEDGE_VERSION=$OLDER python scripts/test_installers.py record install.cast install SIZE=30x120 -- ${{ matrix.shell }} -NoLogo -NoProfile -Command "$INSTALLER"
       - name: Update it from Command Prompt
