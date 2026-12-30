@@ -9,7 +9,7 @@ GEX Formula: GEX_i = OI_i × Γ_i × 100 × S² × 0.01
 
 import logging
 import re
-from datetime import date, datetime, time
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -17,7 +17,7 @@ import pandas as pd
 from numpy.typing import NDArray
 from scipy.optimize import brentq
 
-from app.core.charm_vanna_calculator import CharmVannaCalculator
+from app.core.charm_vanna_calculator import CharmVannaCalculator, standard_open_interest
 from app.core.constants import (
     CONTRACT_MULTIPLIER,
     MAX_IV,
@@ -26,14 +26,16 @@ from app.core.constants import (
     SPX_DIVIDEND_YIELD,
     STRIKE_RANGE_PERCENT,
 )
+from app.core.data_acquisition import minutes_to_close
 from app.core.greeks import BlackScholesGreeks
+from app.core.market_calendar import session_close
 from app.models.schemas import AdvancedAnalytics, CharmVannaSnapshot, GEXSnapshot
 
 logger = logging.getLogger(__name__)
 
 ET = ZoneInfo("America/New_York")
 ONE_PERCENT_MOVE = 0.01
-CALCULATION_VERSION = "sticky_iv_delta_scenarios_v1"
+CALCULATION_VERSION = "sticky_iv_delta_scenarios_v2"
 
 
 class GEXCalculator:
@@ -115,7 +117,7 @@ class GEXCalculator:
         # Convert to numpy arrays for vectorized calculation
         strikes = df["strike"].values.astype(np.float64)
         option_types = df["type"].values
-        open_interest = df["open_interest"].values.astype(np.float64)
+        open_interest = standard_open_interest(df)
         implied_vol = df["implied_vol"].values.astype(np.float64)
 
         reference_timestamp = self._normalize_reference_timestamp(timestamp)
@@ -193,6 +195,7 @@ class GEXCalculator:
             zero_gamma_crossing_found=zero_gamma_crossing_found,
             zero_gamma_relation=zero_gamma_relation,
         )
+        metrics["minutes_to_close"] = minutes_to_close(reference_timestamp.to_pydatetime())
 
         # Calculate Charm & Vanna hidden flows
         try:
@@ -233,7 +236,7 @@ class GEXCalculator:
     ) -> pd.Series:
         """Normalize expirations into ET market time.
 
-        Date-only expirations are treated as 4:00 PM ET on that session date so
+        Date-only expirations are treated as that session's close (4:00 PM ET, or 1:00 PM on early-close days) so
         replay/backfill of stored 0DTE snapshots does not collapse to zero when
         `captured_at` is stored in UTC.
         """
@@ -255,13 +258,13 @@ class GEXCalculator:
             return pd.NaT
 
         if isinstance(raw_value, date) and not isinstance(raw_value, datetime):
-            return pd.Timestamp(datetime.combine(raw_value, time(16, 0), tzinfo=ET))
+            return pd.Timestamp(session_close(raw_value))
 
         if isinstance(raw_value, str):
             raw_string = raw_value.strip()
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_string):
                 expiration_date = date.fromisoformat(raw_string)
-                return pd.Timestamp(datetime.combine(expiration_date, time(16, 0), tzinfo=ET))
+                return pd.Timestamp(session_close(expiration_date))
             parsed = pd.Timestamp(raw_string)
         else:
             parsed = pd.Timestamp(raw_value)

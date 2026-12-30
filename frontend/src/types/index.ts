@@ -145,12 +145,13 @@ export interface GEXUpdate {
   advanced_analytics?: AdvancedAnalytics | null;
 }
 
-export type MarketStatusType = 'open' | 'pre_market' | 'after_hours' | 'closed_weekend';
+export type MarketStatusType = 'open' | 'pre_market' | 'after_hours' | 'closed_weekend' | 'closed_holiday';
 
 export interface MarketStatus {
   is_open: boolean;
   status: MarketStatusType;
   next_open: string | null;
+  minutes_to_close: number;
   current_time_et: string;
 }
 

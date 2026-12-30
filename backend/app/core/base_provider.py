@@ -25,6 +25,13 @@ def optional_market_number(value, *, integer: bool = False) -> float | int | Non
     return int(number) if integer else number
 
 
+class SymbolNotFoundError(ValueError):
+    """The provider answered, and it does not know this symbol."""
+
+    def __init__(self, symbol: str):
+        super().__init__(f"No market data for '{symbol}'. Check the ticker symbol.")
+
+
 class DataProvider(ABC):
     """Base class for all market-data providers.
 

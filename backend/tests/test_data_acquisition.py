@@ -9,12 +9,6 @@ from datetime import date, datetime
 
 import pytest
 
-from app.core.constants import (
-    MARKET_CLOSE_HOUR,
-    MARKET_CLOSE_MINUTE,
-    MARKET_OPEN_HOUR,
-    MARKET_OPEN_MINUTE,
-)
 from app.core.data_acquisition import (
     ET,
     RateLimiter,
@@ -103,14 +97,14 @@ class TestIsMarketOpen:
     def test_market_open_at_930(self):
         """Market should be open exactly at 9:30 AM ET."""
         market_open = datetime(
-            2025, 1, 15, MARKET_OPEN_HOUR, MARKET_OPEN_MINUTE, 0, tzinfo=ET
+            2025, 1, 15, 9, 30, 0, tzinfo=ET
         )
         assert is_market_open(market_open) is True
 
     def test_market_open_at_400(self):
         """Market should still be open at 4:00 PM ET."""
         market_close = datetime(
-            2025, 1, 15, MARKET_CLOSE_HOUR, MARKET_CLOSE_MINUTE, 0, tzinfo=ET
+            2025, 1, 15, 16, 0, 0, tzinfo=ET
         )
         assert is_market_open(market_close) is True
 
@@ -173,7 +167,7 @@ class TestGetMarketStatus:
 
     def test_after_hours_friday(self):
         """Friday after hours should show Monday as next open."""
-        friday_evening = datetime(2025, 1, 17, 18, 0, 0, tzinfo=ET)
+        friday_evening = datetime(2025, 1, 24, 18, 0, 0, tzinfo=ET)
         status = get_market_status(friday_evening)
 
         assert status["status"] == "after_hours"
@@ -181,7 +175,7 @@ class TestGetMarketStatus:
 
     def test_weekend_status(self):
         """Should return 'closed_weekend' status on weekend."""
-        saturday = datetime(2025, 1, 18, 12, 0, 0, tzinfo=ET)
+        saturday = datetime(2025, 1, 25, 12, 0, 0, tzinfo=ET)
         status = get_market_status(saturday)
 
         assert status["is_open"] is False

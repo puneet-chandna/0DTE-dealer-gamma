@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import pandas as pd
 
-from app.core.base_provider import DataProvider, optional_market_number
+from app.core.base_provider import DataProvider, SymbolNotFoundError, optional_market_number
 from app.core.constants import STRIKE_RANGE_PERCENT
 from app.core.data_acquisition import (
     RateLimiter,
@@ -142,8 +142,10 @@ class TradierClient(DataProvider):
             params={"symbols": symbol.upper(), "greeks": "false"},
         )
 
-        quotes = data.get("quotes", {})
+        quotes = data.get("quotes") or {}
         quote = quotes.get("quote")
+        if quote is None and quotes.get("unmatched_symbols"):
+            raise SymbolNotFoundError(symbol)
 
         # Tradier responses can flip between an object and a list depending
         # on symbol count, so normalize the single-symbol shape here.

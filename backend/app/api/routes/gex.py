@@ -10,7 +10,11 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.dependencies import validate_provider_query
+from app.api.dependencies import (
+    provider_error_message,
+    provider_error_status,
+    validate_provider_query,
+)
 from app.config import get_settings
 from app.core import (
     GEXCalculator,
@@ -38,6 +42,8 @@ router = APIRouter(dependencies=[Depends(validate_provider_query)])
 
 # Eastern Time timezone
 ET = ZoneInfo("America/New_York")
+# A whole session of one-minute snapshots, with room to spare
+MAX_DEMO_HISTORY = 500
 # Module-level instances (lazy initialization)
 _gex_calculator: GEXCalculator | None = None
 
@@ -366,7 +372,7 @@ async def get_current_gex(
         return snapshot_dict
     except Exception as e:
         logger.error(f"Failed to compute live GEX: {e}")
-        raise HTTPException(status_code=503, detail=f"Unable to fetch GEX data: {str(e)}")
+        raise HTTPException(status_code=provider_error_status(e), detail=f"Unable to fetch GEX data: {provider_error_message(e)}")
 
 
 @router.get("/historical", response_model=GEXHistorical)
@@ -427,12 +433,12 @@ async def get_historical_gex(
                 end_date=end_date,
                 interval=interval,
                 anchor_snapshot=anchor_snapshot,
-            )
+            )[-MAX_DEMO_HISTORY:]
             return GEXHistorical(
-                data=snapshots[:100],
+                data=snapshots,
                 start_date=start_dt,
                 end_date=end_dt,
-                count=len(snapshots[:100]),
+                count=len(snapshots),
             )
 
         return GEXHistorical(
@@ -509,7 +515,7 @@ async def get_gex_by_strikes(
         )
     except Exception as e:
         logger.error(f"Failed to get GEX by strikes for {symbol}: {e}")
-        raise HTTPException(status_code=503, detail=f"Failed to get GEX by strikes: {e}")
+        raise HTTPException(status_code=provider_error_status(e), detail=f"Failed to get GEX by strikes: {provider_error_message(e)}")
 
 
 @router.get("/regime", response_model=RegimeData)
@@ -578,4 +584,4 @@ async def get_market_regime(
         )
     except Exception as e:
         logger.error(f"Failed to get regime for {symbol}: {e}")
-        raise HTTPException(status_code=503, detail=f"Failed to determine regime: {e}")
+        raise HTTPException(status_code=provider_error_status(e), detail=f"Failed to determine regime: {provider_error_message(e)}")

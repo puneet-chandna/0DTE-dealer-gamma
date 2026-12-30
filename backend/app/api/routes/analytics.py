@@ -22,7 +22,7 @@ from app.core import (
     get_current_trading_date,
     get_data_client,
 )
-from app.core.base_provider import optional_market_number
+from app.core.base_provider import SymbolNotFoundError, optional_market_number
 from app.core.demo_data import get_demo_data_service
 from app.core.provenance import data_provenance, source_timestamp
 from app.core.provider_registry import ProviderUnavailableError
@@ -377,6 +377,8 @@ async def get_iv_surface(
             if persisted_surface is not None:
                 return persisted_surface
             raise
+        except SymbolNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except Exception as exc:
             logger.warning("IV options fetch failed via %s", active_provider)
             if persisted_surface is not None:

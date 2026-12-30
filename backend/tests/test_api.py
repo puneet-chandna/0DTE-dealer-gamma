@@ -1,6 +1,7 @@
 """0DTE GEX Backend - API Tests."""
 
 from datetime import date
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pandas as pd
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routes import gex as gex_routes
 from app.core.advanced_analytics import reset_advanced_analytics_state
+from app.core.base_provider import SymbolNotFoundError
 from app.main import app
 from app.models.schemas import GEXSnapshot
 from app.services.cache import GEXCache
@@ -34,6 +36,55 @@ class TestHealthEndpoints:
 
         assert response.status_code == 200
         assert response.json()["status"] == "healthy"
+
+    async def test_health_reports_the_provider_in_use_and_whether_it_works(self, monkeypatch):
+        cache = GEXCache()
+        monkeypatch.setattr("app.services.cache.get_cache", lambda: cache)
+        monkeypatch.setattr("app.main.settings.data_provider", "tradier")
+
+        def reported():
+            checks = client.get("/health").json()["checks"]
+            return checks["data_source"], checks["data_source_status"]
+
+        chain = AsyncMock(return_value=(pd.DataFrame({"strike": [1.0]}), 1.0))
+        tradier = SimpleNamespace(provider_name="tradier", get_options_chain_for_gex=chain)
+        assert reported() == ("tradier", "not_checked")
+        await cache.fetch_gex_chain(tradier, "SPX")
+        assert reported() == ("tradier", "healthy")
+        chain.side_effect = ConnectionError("down")
+        with pytest.raises(ConnectionError):
+            await cache.fetch_gex_chain(tradier, "SPX")
+        assert reported() == ("tradier", "failing")
+        chain.side_effect = [(pd.DataFrame({"strike": [1.0]}), 1.0), SymbolNotFoundError("ZZZZ")]
+        await cache.fetch_gex_chain(tradier, "SPX")
+        with pytest.raises(SymbolNotFoundError):
+            await cache.fetch_gex_chain(tradier, "ZZZZ")
+        assert reported() == ("tradier", "healthy")
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["gex/current", "gex/strikes", "gex/regime", "data/spot-price", "data/options-chain",
+     "analytics/iv-surface"],
+)
+def test_an_unknown_symbol_is_not_found(path, monkeypatch):
+    missing = AsyncMock(side_effect=SymbolNotFoundError("ZZZZ"))
+    provider = SimpleNamespace(
+        provider_name="yfinance", get_spot_price=missing, get_options_chain_for_gex=missing,
+        get_options_chain_snapshot=AsyncMock(return_value=pd.DataFrame()),
+    )
+    for module in ("gex", "data", "analytics"):
+        monkeypatch.setattr(f"app.api.routes.{module}.get_data_client", lambda _: provider)
+    response = client.get(f"/api/{path}?symbol=ZZZZ")
+    assert response.status_code == 404
+    assert "No market data for 'ZZZZ'. Check the ticker symbol." in response.json()["detail"]
+
+
+def test_a_slow_provider_is_named_as_the_reason(monkeypatch):
+    monkeypatch.setattr(gex_routes, "_resolve_best_snapshot_payload", AsyncMock(side_effect=TimeoutError()))
+    response = client.get("/api/gex/current?symbol=SPY")
+    assert response.status_code == 503
+    assert "took too long to answer" in response.json()["detail"]
 
 
 class TestGEXEndpoints:

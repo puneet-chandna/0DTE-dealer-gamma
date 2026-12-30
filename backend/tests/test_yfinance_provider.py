@@ -5,7 +5,9 @@ from datetime import date
 
 import pandas as pd
 import pytest
+from yfinance.exceptions import YFTickerMissingError
 
+from app.core.base_provider import SymbolNotFoundError
 from app.core.yfinance_provider import YFinanceClient
 
 
@@ -21,6 +23,44 @@ class TestYFinanceClient:
         """Test client initialization."""
         assert client.use_spy_as_proxy is True
         assert client.SPY_TO_SPX_RATIO == 10.0
+
+    async def test_an_unknown_symbol_is_asked_for_once(self, client, monkeypatch):
+        """Yahoo sends no quote for it, which yfinance reports as a KeyError."""
+        lookups = []
+
+        class Ticker:
+            def __init__(self, symbol):
+                lookups.append(symbol)
+
+            @property
+            def fast_info(self):
+                raise KeyError("currentTradingPeriod")
+
+            def history(self, **_):
+                raise YFTickerMissingError("ZZZZ", "no price data found")
+
+        monkeypatch.setattr("app.core.yfinance_provider.yf.Ticker", Ticker)
+        for _ in range(2):
+            with pytest.raises(SymbolNotFoundError, match="No market data for 'ZZZZ'"):
+                await client.get_spot_price("ZZZZ")
+        assert lookups == ["ZZZZ"]
+
+    async def test_a_failed_lookup_does_not_call_the_symbol_unknown(self, client, monkeypatch):
+        class Ticker:
+            def __init__(self, symbol):
+                pass
+
+            @property
+            def fast_info(self):
+                raise KeyError("currentTradingPeriod")
+
+            def history(self, **_):
+                raise ConnectionError("no network")
+
+        monkeypatch.setattr("app.core.yfinance_provider.yf.Ticker", Ticker)
+        with pytest.raises(ValueError, match="no network") as failure:
+            await client.get_spot_price("SPY")
+        assert not isinstance(failure.value, SymbolNotFoundError)
 
     async def test_price_is_read_in_a_worker_thread(self, client, monkeypatch):
         """Yahoo's price object downloads when it is read, which would freeze every other request."""

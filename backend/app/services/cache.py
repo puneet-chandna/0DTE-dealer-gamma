@@ -11,6 +11,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from typing import Any, TypeVar
 
+from app.core.base_provider import SymbolNotFoundError
 from app.core.constants import (
     ANALYTICS_CACHE_TTL,
     GEX_CACHE_TTL,
@@ -45,6 +46,8 @@ class GEXCache:
         self._last_spot_price: float | None = None
         self._last_spot_prices: dict[str, float] = {}
         self._inflight: dict[str, tuple[asyncio.Future, int]] = {}
+        # Whether each provider's last options request worked. Reported by /health.
+        self.provider_working: dict[str, bool] = {}
 
         # TTL configuration by key prefix
         self._ttl_config: dict[str, timedelta] = {
@@ -152,9 +155,20 @@ class GEXCache:
         """Coalesce all GEX producers without sharing their calculation or persistence."""
         symbol = self._normalize_symbol(symbol)
         session_date = get_current_trading_date().isoformat()
+
+        async def fetch():
+            try:
+                chain = await client.get_options_chain_for_gex(underlying=symbol)
+            except SymbolNotFoundError:
+                raise  # The provider answered.
+            except Exception:
+                self.provider_working[client.provider_name] = False
+                raise
+            self.provider_working[client.provider_name] = not chain[0].empty
+            return chain
+
         return await self.fetch_once(
-            f"fetch:gex:{symbol}:{client.provider_name}:{session_date}",
-            lambda: client.get_options_chain_for_gex(underlying=symbol),
+            f"fetch:gex:{symbol}:{client.provider_name}:{session_date}", fetch
         )
 
     def is_stale(self, key: str) -> bool:

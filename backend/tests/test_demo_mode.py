@@ -331,8 +331,8 @@ def test_websocket_rejects_unsupported_symbol():
             pass
 
 
-def test_demo_session_is_deterministic_for_same_bucket():
-    """Demo session should be stable inside a time bucket and change across buckets."""
+def test_demo_session_is_deterministic_for_the_same_minute():
+    """Demo session should be stable inside a minute and change with the next one."""
     from app.core.demo_data import DemoDataService
 
     service = DemoDataService()
@@ -340,18 +340,18 @@ def test_demo_session_is_deterministic_for_same_bucket():
 
     first = service.get_current_snapshot("SPY", now=reference)
     second = service.get_current_snapshot("SPY", now=reference)
-    next_bucket = service.get_current_snapshot(
+    next_minute = service.get_current_snapshot(
         "SPY",
-        now=datetime(2026, 3, 20, 10, 15, 7, tzinfo=ET),
+        now=datetime(2026, 3, 20, 10, 16, 2, tzinfo=ET),
     )
 
     assert first.net_gex == second.net_gex
     assert first.spot_price == second.spot_price
     assert first.zero_gamma_level == second.zero_gamma_level
     assert (
-        next_bucket.net_gex != first.net_gex
-        or next_bucket.spot_price != first.spot_price
-        or next_bucket.zero_gamma_level != first.zero_gamma_level
+        next_minute.net_gex != first.net_gex
+        or next_minute.spot_price != first.spot_price
+        or next_minute.zero_gamma_level != first.zero_gamma_level
     )
 
 
@@ -366,23 +366,58 @@ def test_demo_session_treats_naive_datetimes_as_utc():
     assert normalized.minute == 30
 
 
-def test_anchored_demo_session_applies_zero_total_put_gex_anchor():
-    """A zero put-GEX anchor should still be applied when shaping the synthetic session."""
+@pytest.mark.parametrize(
+    ("net", "call", "put"),
+    [(1.2e9, 3.0e9, -1.8e9), (-2.5e9, 1.0e9, -3.5e9), (4.0e9, 4.0e9, 0.0), (None, None, None)],
+)
+def test_demo_call_gex_adds_and_put_gex_takes_away(net, call, put):
+    """Demo follows the app's convention every minute, and matches the reading it is shaped on."""
     from app.core.demo_data import DemoDataService
 
-    anchored_session = DemoDataService._get_anchored_session(
-        "SPY",
-        date(2026, 3, 25),
-        590.0,
-        -5.5e8,
-        588.5,
-        -7.5e8,
-        0.0,
+    day = date(2026, 3, 25)
+    session = DemoDataService._get_session("SPX", day)
+    if net is not None:
+        session = DemoDataService._get_anchored_session("SPX", day, 5900.0, net, 5885.0, call, put)
+    gex = session.gex_data
+
+    assert (gex["total_call_gex"] >= 0).all()
+    assert (gex["total_put_gex"] <= 0).all()
+    assert (gex["total_call_gex"] + gex["total_put_gex"]).to_numpy() == pytest.approx(
+        gex["net_gex"].to_numpy()
+    )
+    if put:
+        assert gex["total_call_gex"].mean() == pytest.approx(call)
+        assert gex["total_put_gex"].mean() == pytest.approx(put)
+
+
+@pytest.mark.parametrize(
+    ("now", "first", "last"),
+    [
+        (datetime(2026, 3, 25, 11, 0, tzinfo=ET), "2026-03-25 09:30", "2026-03-25 11:00"),
+        (datetime(2026, 3, 25, 8, 29, tzinfo=ET), "2026-03-24 09:30", "2026-03-24 15:59"),
+        (datetime(2026, 11, 27, 18, 0, tzinfo=ET), "2026-11-27 09:30", "2026-11-27 12:59"),
+        (datetime(2026, 12, 25, 12, 0, tzinfo=ET), "2026-12-24 09:30", "2026-12-24 12:59"),
+    ],
+    ids=["during the session", "before the open", "early close", "holiday"],
+)
+def test_demo_history_never_runs_past_the_current_time(now, first, last):
+    from app.core.demo_data import DemoDataService
+
+    service = DemoDataService()
+    snapshots = service.get_historical_snapshots("SPX", now.date(), now.date(), "1min", now=now)
+
+    assert f"{snapshots[0].timestamp:%Y-%m-%d %H:%M}" == first
+    assert f"{snapshots[-1].timestamp:%Y-%m-%d %H:%M}" == last
+    assert service.get_current_snapshot("SPX", now=now).spot_price == snapshots[-1].spot_price
+
+
+def test_demo_history_endpoint_returns_the_whole_session():
+    response = client.get(
+        "/api/gex/historical",
+        params={"start_date": "2026-03-24", "end_date": "2026-03-24", "interval": "1m", "demo": True},
     )
 
-    assert abs(float(anchored_session.gex_data["total_put_gex"].mean())) < 1e-6
-    recomputed_call = anchored_session.gex_data["net_gex"] - anchored_session.gex_data["total_put_gex"]
-    assert (anchored_session.gex_data["total_call_gex"] == recomputed_call).all()
+    assert response.json()["count"] == 390
 
 
 def test_demo_vectorbt_backtest_always_uses_requested_range_synthetic_series(monkeypatch):

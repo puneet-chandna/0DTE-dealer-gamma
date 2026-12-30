@@ -193,7 +193,7 @@ Dollar hedge flow is `-signed_OI × 100 × (delta_after - delta_before) × spot`
 Charm uses a finite time step capped at expiry; vanna applies an absolute IV-point
 bump per contract. Time uses 365.25-day years. Both scenarios hold spot and inventory
 fixed. Their signs describe the assumed hedger's adjustment and are not measured
-orders. `calculation_version=sticky_iv_delta_scenarios_v1` identifies this contract.
+orders. `calculation_version=sticky_iv_delta_scenarios_v2` identifies this contract.
 
 The Hawkes-style module is a snapshot imbalance heuristic. `squeeze_score` is an
 uncalibrated score on [0, 1], never a probability; stored legacy

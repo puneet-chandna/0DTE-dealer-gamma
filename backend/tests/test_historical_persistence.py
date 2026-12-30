@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.services.historical_data as historical_data_module
-from app.core.gex_calculator import GEXCalculator
+from app.core.gex_calculator import CALCULATION_VERSION, GEXCalculator
 from app.core.snapshot_quality import evaluate_snapshot_quality
 from app.db.base import Base
 from app.db.models import (
@@ -1527,7 +1527,7 @@ async def test_raw_rebuild_preserves_source_identity_but_invalidates_feature_aso
         assert rebuilt.metrics["feature_available_at"] is None
         assert rebuilt.metrics["original_feature_available_at"] == original_completion
         assert datetime.fromisoformat(rebuilt.metrics["reconstructed_at"]) >= before_rebuild
-        assert rebuilt.metrics["calculation_version"] == "sticky_iv_delta_scenarios_v1"
+        assert rebuilt.metrics["calculation_version"] == CALCULATION_VERSION
         if keep_derived:
             assert rebuilt.metrics["audit_note"] == "retain original capture evidence"
         prices, gex = await service.get_time_series_frames(

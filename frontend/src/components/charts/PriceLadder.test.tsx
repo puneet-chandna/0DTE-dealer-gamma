@@ -20,6 +20,14 @@ describe('PriceLadder', () => {
     expect(screen.getByText('Zero gamma 7,391.25')).toBeInTheDocument();
   });
 
+  it('names the day when the lines are from an earlier session', () => {
+    const { rerender } = render(<PriceLadder {...props} />);
+    expect(screen.getByText('Price today')).toBeInTheDocument();
+    rerender(<PriceLadder {...props} day="2026-12-29" />);
+    expect(screen.getByText('Price on Dec 29')).toBeInTheDocument();
+    expect(screen.getByText('Net GEX on Dec 29')).toBeInTheDocument();
+  });
+
   it('leaves the level out when there is none', () => {
     render(<PriceLadder {...props} zeroGamma={null} />);
     expect(screen.queryByText(/^Zero gamma/)).not.toBeInTheDocument();

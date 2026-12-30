@@ -29,10 +29,11 @@ class MarketStatusResponse(BaseModel):
     """Response model for market status endpoint."""
 
     is_open: bool = Field(..., description="Whether market is currently open")
-    status: Literal["open", "pre_market", "after_hours", "closed_weekend"] = Field(
+    status: Literal["open", "pre_market", "after_hours", "closed_weekend", "closed_holiday"] = Field(
         ..., description="Detailed market status"
     )
     next_open: str | None = Field(None, description="When market opens next")
+    minutes_to_close: float = Field(0, description="Minutes left in this session, 0 when closed")
     current_time_et: str = Field(..., description="Current time in Eastern Time")
 
 

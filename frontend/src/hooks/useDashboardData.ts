@@ -59,7 +59,7 @@ interface DashboardData {
   disconnect: () => void;
 }
 
-interface TimeSeriesPoint {
+export interface TimeSeriesPoint {
   timestamp: number;
   netGex: number;
   spotPrice: number;
@@ -426,6 +426,8 @@ export function useIntradayTimeSeries(
   // Accumulate data points from WebSocket OR REST updates for this source.
   useEffect(() => {
     if (gexData && lastUpdateTime) {
+      // A closed market makes no new prices, so demo keeps to the session it already drew.
+      if (demoModeEnabled && gexData.metrics?.minutes_to_close === 0) return;
       const captureTime = new Date(gexData.timestamp);
       if (!demoModeEnabled && (
         !Number.isFinite(captureTime.getTime()) ||

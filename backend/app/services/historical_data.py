@@ -16,11 +16,14 @@ from sqlalchemy.orm import raiseload, selectinload
 
 from app.core.analytics import TradingStrategy, VolatilityAnalyzer
 from app.core.base_provider import optional_market_number
+from app.core.constants import CONTRACT_MULTIPLIER
 from app.core.gex_calculator import GEXCalculator
+from app.core.market_calendar import session_close, session_open
 from app.core.provenance import data_provenance
 from app.core.snapshot_quality import annotate_snapshot_quality, is_snapshot_replay_eligible
 from app.core.technical_indicators import TechnicalIndicatorEngine
 from app.core.vectorbt_backtester import VectorBTBacktester
+from app.core.yfinance_provider import YFinanceClient
 from app.db.models import (
     GEXByStrikePointRecord,
     GEXSnapshotRecord,
@@ -35,9 +38,7 @@ logger = logging.getLogger(__name__)
 
 ET = ZoneInfo("America/New_York")
 UTC = ZoneInfo("UTC")
-SESSION_OPEN = time(9, 30)
-SESSION_CLOSE = time(16, 0)
-REPLAY_COMPLETE_AFTER = time(15, 55)
+REPLAY_COMPLETE_MARGIN = timedelta(minutes=5)  # A day captured until just before the close
 RAW_SNAPSHOT_INTERVAL_SECONDS = 60
 RETENTION_DAYS = 90
 WATCHLIST_SYMBOLS = ("SPX", "SPY", "QQQ", "IWM")
@@ -227,7 +228,6 @@ class HistoricalDataService:
         """Mark completed sessions as replayable after the market has moved on."""
         normalized_reference = self._normalize_timestamp(reference_time or datetime.now(ET))
         current_et_date = normalized_reference.astimezone(ET).date()
-        current_et_time = normalized_reference.astimezone(ET).time()
 
         try:
             async with self._get_session_factory()() as session:
@@ -240,7 +240,7 @@ class HistoricalDataService:
                 for market_session in sessions:
                     should_complete = market_session.trading_date < current_et_date or (
                         market_session.trading_date == current_et_date
-                        and current_et_time >= SESSION_CLOSE
+                        and normalized_reference >= session_close(market_session.trading_date)
                     )
                     if should_complete:
                         market_session.status = "complete"
@@ -1245,6 +1245,7 @@ class HistoricalDataService:
             "bid",
             "ask",
             "mid",
+            "contract_multiplier",
             "open_interest",
             "volume",
             "implied_vol",
@@ -1258,6 +1259,14 @@ class HistoricalDataService:
         options_df.attrs["source_metadata"] = dict(raw_record.source_metadata or {})
         if "expiration" not in options_df.columns and raw_record.expiration_date is not None:
             options_df["expiration"] = raw_record.expiration_date.isoformat()
+        if (
+            "contract_multiplier" not in options_df.columns
+            and (raw_record.provider, raw_record.symbol) == ("yfinance", "SPX")
+        ):
+            # Saved before chains carried it. Yahoo's SPX is SPY at ten times the price.
+            options_df["contract_multiplier"] = (
+                CONTRACT_MULTIPLIER / YFinanceClient.SPY_TO_SPX_RATIO
+            )
         return options_df
 
     @staticmethod
@@ -1439,13 +1448,13 @@ class HistoricalDataService:
             return cls._normalize_timestamp(parsed_timestamp)
 
         as_et = parsed_timestamp.replace(tzinfo=ET)
-        session_open = datetime.combine(trading_date, SESSION_OPEN, tzinfo=ET)
-        session_close = datetime.combine(trading_date, SESSION_CLOSE, tzinfo=ET)
-        if session_open <= as_et <= session_close:
+        opened_at = session_open(trading_date)
+        closed_at = session_close(trading_date)
+        if opened_at <= as_et <= closed_at:
             return as_et
 
         as_utc = parsed_timestamp.replace(tzinfo=UTC).astimezone(ET)
-        if session_open <= as_utc <= session_close:
+        if opened_at <= as_utc <= closed_at:
             return as_utc
 
         return as_et
@@ -1460,17 +1469,17 @@ class HistoricalDataService:
         if first_captured_at is None or last_captured_at is None:
             return 0.0
 
-        session_open = datetime.combine(trading_date, SESSION_OPEN, tzinfo=ET)
-        session_close = datetime.combine(trading_date, SESSION_CLOSE, tzinfo=ET)
+        opened_at = session_open(trading_date)
+        closed_at = session_close(trading_date)
         normalized_first = HistoricalDataService._normalize_timestamp(first_captured_at)
         normalized_last = HistoricalDataService._normalize_timestamp(last_captured_at)
-        active_start = max(normalized_first, session_open)
-        active_end = min(normalized_last, session_close)
+        active_start = max(normalized_first, opened_at)
+        active_end = min(normalized_last, closed_at)
         if active_end <= active_start:
             return 0.0
 
         captured_span = (active_end - active_start).total_seconds()
-        session_span = (session_close - session_open).total_seconds()
+        session_span = (closed_at - opened_at).total_seconds()
         return max(0.0, min(1.0, captured_span / session_span))
 
     @staticmethod
@@ -1483,7 +1492,7 @@ class HistoricalDataService:
             return "in_progress"
 
         last_time = HistoricalDataService._normalize_timestamp(last_captured_at)
-        if last_time.date() > trading_date or last_time.time() >= REPLAY_COMPLETE_AFTER:
+        if last_time >= session_close(trading_date) - REPLAY_COMPLETE_MARGIN:
             return "complete"
         return "in_progress"
 

@@ -28,6 +28,19 @@ from app.core.greeks import BlackScholesGreeks
 logger = logging.getLogger(__name__)
 
 
+def standard_open_interest(options_df: pd.DataFrame) -> NDArray[np.float64]:
+    """Count open interest in 100-share contracts at the price scale of the chain.
+
+    A SPY option shown at SPX prices covers the same dollars at ten times the price, so it is a
+    tenth of a standard contract. Its row says so in `contract_multiplier`.
+    """
+    open_interest = options_df["open_interest"].to_numpy(dtype=np.float64)
+    if "contract_multiplier" not in options_df.columns:
+        return open_interest
+    multiplier = options_df["contract_multiplier"].to_numpy(dtype=np.float64)
+    return open_interest * multiplier / CONTRACT_MULTIPLIER
+
+
 class CharmVannaCalculator:
     """
     Dollar hedge changes under fixed-spot time and IV scenarios.
@@ -200,7 +213,7 @@ class CharmVannaCalculator:
 
         strikes = options_df["strike"].values.astype(np.float64)
         option_types = options_df["type"].values
-        open_interest = options_df["open_interest"].values.astype(np.float64)
+        open_interest = standard_open_interest(options_df)
         implied_vol = options_df["implied_vol"].values.astype(np.float64)
 
         charm_flow, charm_by_strike = self.calculate_charm_flow(

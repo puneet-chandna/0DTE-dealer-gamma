@@ -29,12 +29,6 @@ CONTRACT_MULTIPLIER: int = 100
 MIN_IV: float = 0.01  # 1% - below this is suspicious
 MAX_IV: float = 5.0   # 500% - above this is data error
 
-# Trading hours (Eastern Time)
-MARKET_OPEN_HOUR: int = 9
-MARKET_OPEN_MINUTE: int = 30
-MARKET_CLOSE_HOUR: int = 16
-MARKET_CLOSE_MINUTE: int = 0
-
 # GEX regime thresholds (in dollars)
 SHORT_GAMMA_THRESHOLD: float = -1e9  # -$1 billion
 LONG_GAMMA_THRESHOLD: float = 1e9    # +$1 billion

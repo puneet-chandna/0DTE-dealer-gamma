@@ -1,15 +1,15 @@
 """0DTE GEX Backend - Dynamic Risk-Free Rate Provider.
 
 Fetches the current risk-free rate from FRED (Federal Reserve Economic Data)
-via pandas-datareader. Caches the result for 24 hours and falls back to
-the hardcoded default if the network call fails.
+via pandas-datareader. FRED can take seconds to answer, so the download runs on its own
+thread and pricing uses the last known rate, or the hardcoded default until there is one.
 """
 
 import logging
 import threading
 from datetime import datetime, timedelta
 
-import pandas_datareader.data as web  # noqa: E402 — requires setuptools on Python 3.13+
+from pandas_datareader.fred import FredReader  # requires setuptools on Python 3.13+
 
 from app.core.constants import (
     DEFAULT_RISK_FREE_RATE,
@@ -19,13 +19,16 @@ from app.core.constants import (
 
 logger = logging.getLogger(__name__)
 
+FRED_TIMEOUT_SECONDS = 10
+RETRY_AFTER_FAILURE = timedelta(minutes=5)
+
 
 class RiskFreeRateProvider:
     """Fetch and cache the risk-free rate from FRED.
 
     Uses the 4-Week Treasury Bill rate (DTB4WK) as the risk-free rate
     proxy for Black-Scholes calculations. The rate is cached in memory
-    for 24 hours and refreshed automatically on the next call.
+    for 24 hours and refreshed in the background after that.
 
     Falls back to DEFAULT_RISK_FREE_RATE if FRED is unreachable.
     """
@@ -36,6 +39,7 @@ class RiskFreeRateProvider:
         self._cache_ttl = timedelta(seconds=cache_ttl_seconds)
         self._is_fallback: bool = True
         self._source: str = "default"
+        self._last_failed: datetime | None = None
         self._lock = threading.Lock()
 
     def _fetch_from_fred(self) -> float:
@@ -50,7 +54,9 @@ class RiskFreeRateProvider:
         end = datetime.now()
         start = end - timedelta(days=30)  # Look back 30 days for latest data
 
-        df = web.DataReader(FRED_RATE_SYMBOL, "fred", start, end)
+        df = FredReader(
+            FRED_RATE_SYMBOL, start, end, retry_count=0, timeout=FRED_TIMEOUT_SECONDS
+        ).read()
 
         # Drop NaN rows (weekends / holidays have no data)
         df = df.dropna()
@@ -71,41 +77,60 @@ class RiskFreeRateProvider:
         )
         return rate
 
-    def _is_cache_valid(self) -> bool:
-        """Check if the cached rate is still fresh."""
-        if self._cached_rate is None or self._last_fetched is None:
+    def _needs_refresh(self) -> bool:
+        """Whether the rate is missing or old, and FRED has not just failed."""
+        now = datetime.now()
+        if self._last_fetched is not None and now - self._last_fetched < self._cache_ttl:
             return False
-        return (datetime.now() - self._last_fetched) < self._cache_ttl
+        return self._last_failed is None or now - self._last_failed >= RETRY_AFTER_FAILURE
+
+    def refresh(self) -> None:
+        """Download the rate if one is due. This waits for FRED, so keep it off the event loop.
+
+        Callers that arrive during a download wait for that one instead of starting another.
+        """
+        with self._lock:
+            if self._needs_refresh():
+                self._download()
+
+    def _download(self) -> None:
+        try:
+            self._cached_rate = self._fetch_from_fred()
+            self._last_fetched = datetime.now()
+            self._last_failed = None
+            self._is_fallback = False
+            self._source = f"FRED ({FRED_RATE_SYMBOL})"
+        except Exception as e:
+            self._last_failed = datetime.now()
+            logger.warning(
+                f"Failed to fetch rate from FRED: {e}. Using "
+                + (f"the default {DEFAULT_RISK_FREE_RATE}" if self._cached_rate is None
+                   else f"the last known rate {self._cached_rate}")
+            )
+
+    def _refresh_in_background(self) -> None:
+        if not self._needs_refresh() or not self._lock.acquire(blocking=False):
+            return
+
+        def download() -> None:
+            try:
+                self._download()
+            finally:
+                self._lock.release()
+
+        try:
+            threading.Thread(target=download, name="fred-rate", daemon=True).start()
+        except RuntimeError:
+            self._lock.release()
 
     def get_rate(self) -> float:
-        """Get the current risk-free rate (thread-safe).
-
-        Returns the cached FRED rate if fresh, otherwise fetches a new one.
-        Falls back to DEFAULT_RISK_FREE_RATE on any error.
+        """Return the last known rate at once, and start a download if one is due.
 
         Returns:
             Annualized risk-free rate as a decimal.
         """
-        with self._lock:
-            if self._is_cache_valid():
-                return self._cached_rate  # type: ignore[return-value]
-
-            try:
-                rate = self._fetch_from_fred()
-                self._cached_rate = rate
-                self._last_fetched = datetime.now()
-                self._is_fallback = False
-                self._source = f"FRED ({FRED_RATE_SYMBOL})"
-                return rate
-            except Exception as e:
-                logger.warning(
-                    f"Failed to fetch rate from FRED: {e}. "
-                    f"Using fallback rate: {DEFAULT_RISK_FREE_RATE}"
-                )
-                # Use fallback but don't cache it so we retry next time
-                self._is_fallback = True
-                self._source = "default (fallback)"
-                return DEFAULT_RISK_FREE_RATE
+        self._refresh_in_background()
+        return DEFAULT_RISK_FREE_RATE if self._cached_rate is None else self._cached_rate
 
     def get_rate_info(self) -> dict:
         """Get rate with metadata for API responses.

@@ -80,20 +80,23 @@ async def health_check() -> dict:
     Returns detailed health status including:
     - API status
     - Environment
-    - Data source (YFinance — free, no API key required)
+    - Data source in use, and whether its last options request worked
     - Cache status
     """
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
+    from app.core.provider_registry import ProviderRegistry
     from app.services.cache import get_cache
 
+    provider = ProviderRegistry.resolve_provider_name(default_provider=settings.data_provider)
+    working = None
     eastern_time = ZoneInfo("America/New_York")
     now = datetime.now(eastern_time)
 
     # Get cache instance and status
     try:
-        get_cache()
+        working = get_cache().provider_working.get(provider)
         cache_status = "healthy"
     except Exception:
         cache_status = "not_initialized"
@@ -106,7 +109,8 @@ async def health_check() -> dict:
         "timestamp": now.isoformat(),
         "checks": {
             "api": "healthy",
-            "data_source": "yfinance (free)",
+            "data_source": provider,
+            "data_source_status": {True: "healthy", False: "failing", None: "not_checked"}[working],
             "cache": cache_status,
         },
     }

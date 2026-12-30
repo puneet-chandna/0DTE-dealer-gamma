@@ -144,6 +144,8 @@ export interface PriceLadderProps {
   path: TimedValue[];
   /** Net gamma at each capture, on the same clock. */
   netGex: TimedValue[];
+  /** The New York date of the lines (YYYY-MM-DD), when it is not today. */
+  day?: string | null;
   range: StrikeRange;
   onRangeChange: (range: StrikeRange) => void;
   empty?: ReactNode;
@@ -151,12 +153,16 @@ export interface PriceLadderProps {
 
 interface Pointer { x: number; y: number }
 
+const dayLabel = (day?: string | null) => day
+  ? `on ${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`
+  : 'today';
+
 function describe(strikes: StrikeExposure[], spot: number, zero: number | null) {
   const largest = strikes.reduce((best, point) => (Math.abs(point.gex) > Math.abs(best.gex) ? point : best), strikes[0]);
   return `Gamma exposure by strike. Price ${spot.toFixed(2)}${zero !== null ? `, zero gamma ${zero.toFixed(2)}` : ''}. Largest strike ${largest.strike} with ${formatGEX(largest.gex)} per 1% move.`;
 }
 
-function PriceLadderComponent({ strikes, spot, zeroGamma, path, netGex, range, onRangeChange, empty }: PriceLadderProps) {
+function PriceLadderComponent({ strikes, spot, zeroGamma, path, netGex, day, range, onRangeChange, empty }: PriceLadderProps) {
   const [plotRef, size] = useElementSize<HTMLDivElement>();
   const [pointer, setPointer] = useState<Pointer | null>(null);
   const sorted = useMemo(() => cleanStrikes(strikes), [strikes]);
@@ -170,7 +176,7 @@ function PriceLadderComponent({ strikes, spot, zeroGamma, path, netGex, range, o
 
   return <section className="ladder" aria-label="Price and gamma exposure by strike">
     <div className="ladder-head">
-      <h2>Price today</h2>
+      <h2>Price {dayLabel(day)}</h2>
       <p className="muted small" aria-hidden="true">{hover}</p>
       <div className="end">
         <h2>Gamma by strike</h2>
@@ -181,7 +187,7 @@ function PriceLadderComponent({ strikes, spot, zeroGamma, path, netGex, range, o
       </div>
     </div>
     <div className="plot" ref={plotRef} onPointerMove={track} onPointerLeave={() => setPointer(null)}>
-      {!sorted.length ? <div className="empty">{empty ?? <strong>No strikes in this capture</strong>}</div> : layout && <Plot layout={layout} spot={spot} zero={zeroGamma} pointer={pointer} label={describe(sorted, spot, zeroGamma)} netGex={netGex} />}
+      {!sorted.length ? <div className="empty">{empty ?? <strong>No strikes in this capture</strong>}</div> : layout && <Plot layout={layout} spot={spot} zero={zeroGamma} pointer={pointer} label={describe(sorted, spot, zeroGamma)} netGex={netGex} day={day} />}
     </div>
     {sorted.length > 0 && <StrikeTable strikes={layout?.scale.strikes ?? strikesNearSpot(sorted, spot, 15)} />}
   </section>;
@@ -242,7 +248,7 @@ function readPointer(layout: Layout, pointer: Pointer, path: TimedValue[]): stri
   return parts.join('   ');
 }
 
-function Plot({ layout, spot, zero, pointer, label, netGex }: { layout: Layout; spot: number; zero: number | null; pointer: Pointer | null; label: string; netGex: TimedValue[] }) {
+function Plot({ layout, spot, zero, pointer, label, netGex, day }: { day?: string | null; layout: Layout; spot: number; zero: number | null; pointer: Pointer | null; label: string; netGex: TimedValue[] }) {
   const { scale, size, chartLeft, chartRight, ladderLeft, top, plotHeight, netTop, netBottom, start, end, x, pathSegments } = layout;
   const { width, rem } = size;
   const largest = Math.max(...scale.strikes.map((point) => Math.abs(point.gex)), 1);
@@ -272,14 +278,14 @@ function Plot({ layout, spot, zero, pointer, label, netGex }: { layout: Layout; 
     </StrikeBars>
     {inPlot && pointer.x <= chartRight && pointer.x >= chartLeft && <line x1={pointer.x} x2={pointer.x} y1={top} y2={netBottom} stroke="var(--text)" strokeOpacity={0.25} />}
     <line x1={0} x2={width} y1={netTop} y2={netTop} stroke="var(--line)" />
-    <NetGexStrip points={inSession} x={x} left={chartLeft} right={chartRight} top={netTop} bottom={netBottom} rem={rem} />
+    <NetGexStrip points={inSession} x={x} left={chartLeft} right={chartRight} top={netTop} bottom={netBottom} rem={rem} day={day} />
     <text className="strong" x={ladderLeft + rem * 1.4} y={netTop + rem * 1.7} style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 500 }}>How to read the bars</text>
     <text x={ladderLeft + rem * 1.4} y={netTop + rem * 3.3}>Blue strikes hold moves back, orange strikes push them on.</text>
     <text x={ladderLeft + rem * 1.4} y={netTop + rem * 4.8}>Dollars hedged for each 1% move in price.</text>
   </svg>;
 }
 
-function NetGexStrip({ points, x, left, right, top, bottom, rem }: { points: TimedValue[]; x: (minutes: number) => number; left: number; right: number; top: number; bottom: number; rem: number }) {
+function NetGexStrip({ points, x, left, right, top, bottom, rem, day }: { day?: string | null; points: TimedValue[]; x: (minutes: number) => number; left: number; right: number; top: number; bottom: number; rem: number }) {
   const chartTop = top + rem * 3.4;
   const chartBottom = bottom - rem * 1.2;
   const largest = Math.max(...points.map((point) => Math.abs(point.value)), 1) * 1.1;
@@ -287,8 +293,8 @@ function NetGexStrip({ points, x, left, right, top, bottom, rem }: { points: Tim
   const y = (value: number) => middle - (value / largest) * ((chartBottom - chartTop) / 2);
   const last = points.at(-1);
   return <g>
-    <text className="strong" x={left} y={top + rem * 1.7} style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 500 }}>Net GEX today</text>
-    {points.length > 0 && <text x={left + rem * 8.5} y={top + rem * 1.7}>{points.length === 1 ? 'The line grows while the app is open.' : `Recorded since ${formatClock(points[0].minutes)}`}</text>}
+    <text className="strong" x={left} y={top + rem * 1.7} style={{ fontFamily: 'var(--font-sans)', fontSize: '1rem', fontWeight: 500 }}>Net GEX {dayLabel(day)}</text>
+    {points.length > 0 && <text x={left + rem * (day ? 11 : 8.5)} y={top + rem * 1.7}>{points.length === 1 ? 'The line grows while the app is open.' : `Recorded since ${formatClock(points[0].minutes)}`}</text>}
     <line x1={left} x2={right} y1={middle} y2={middle} stroke="#4a4a46" />
     {splitAtGaps(points).map((segment) => segment.length > 1
       ? <polyline key={segment[0].minutes} points={segment.map((point) => `${x(point.minutes).toFixed(1)},${y(point.value).toFixed(1)}`).join(' ')} fill="none" stroke="var(--text)" strokeWidth={1.5} strokeLinejoin="round" />

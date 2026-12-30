@@ -7,6 +7,7 @@ volatility could explode.
 
 import logging
 
+import numpy as np
 import pandas as pd
 import pandas_ta as ta
 
@@ -99,7 +100,8 @@ class TechnicalIndicatorEngine:
         if "RSI" in indicators:
             rsi = ta.rsi(df["close"], length=rsi_length)
             if rsi is not None:
-                df["rsi"] = rsi
+                # The first average needs this many price changes. Before that it reads near 0 or 100.
+                df["rsi"] = rsi.where(np.arange(len(rsi)) >= rsi_length)
             else:
                 logger.warning("RSI computation returned None")
                 df["rsi"] = float("nan")

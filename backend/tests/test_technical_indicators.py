@@ -43,6 +43,14 @@ class TestTechnicalIndicatorEngine:
         assert "bb_mid" in result.columns
         assert "bb_lower" in result.columns
 
+    def test_rsi_waits_until_it_has_enough_bars(self):
+        """The first bars have no average yet, and used to read as 100."""
+        rsi = TechnicalIndicatorEngine.compute_indicators(
+            _make_price_df(), indicators=["RSI"], rsi_length=14
+        )["rsi"]
+        assert rsi[:14].isna().all()
+        assert rsi[14:].notna().all()
+
     def test_compute_single_indicator_atr(self):
         """Should compute only ATR when requested."""
         df = _make_price_df()
