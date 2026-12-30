@@ -17,7 +17,7 @@ const { mockUseUIStore, mockIV, mockHistory } = vi.hoisted(() => ({
 
 vi.mock('@/components/charts', () => ({
   ChartErrorBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
-  IVSurfaceChart: () => <div>IV Surface Chart</div>,
+  IVSurfaceChart: ({ onAt }: { onAt: (at: number) => void }) => <div>IV Surface Chart<button onClick={() => onAt(0)}>Point at the price</button><button onClick={() => onAt(0.01)}>Point above</button></div>,
   IVSkewChart: () => <div>IV Skew Chart</div>,
   TechnicalOverlayChart: ({ layers }: { layers: Record<string, boolean> }) => <div>Technical Overlay Chart<span data-testid="layers">{Object.keys(layers).filter((name) => layers[name]).join(' ')}</span></div>,
 }));
@@ -124,6 +124,36 @@ describe('AnalyticsPage key numbers and layers', () => {
     fireEvent.click(screen.getByRole('button', { name: '1h' }));
     expect(mockHistory).toHaveBeenCalledWith('SPY', '3mo', '1h', 'ATR,RSI,BBANDS');
     expect(mockHistory).toHaveBeenLastCalledWith('SPY', '3mo', '1d', 'ATR,RSI,BBANDS', true);
+  });
+
+  it('works realised volatility out from the daily bars, never from the hours on screen', () => {
+    const answer = (closes: number[]) => ({ data: { data: closes.map((close, index) => day(index, close)), count: closes.length, indicators: ['ATR', 'RSI', 'BBANDS'] }, isLoading: false, error: null });
+    const [still, moving] = [Array(22).fill(700), Array.from({ length: 22 }, (_, index) => 700 + (index % 2) * 10)];
+    mockHistory.mockImplementation((_symbol, _period, interval) => answer(interval === '1d' ? moving : still));
+    render(<AnalyticsPage />);
+    const shown = number('Realised volatility')!.textContent;
+    expect(shown).toMatch(/^[1-9]/);
+    fireEvent.click(screen.getByRole('button', { name: '1h' }));
+    expect(number('Realised volatility')).toHaveTextContent(shown!);
+    mockHistory.mockImplementation((_symbol, _period, interval) => (interval === '1d' ? { data: undefined, isLoading: false, error: new Error('No days') } : answer(moving)));
+    fireEvent.click(screen.getByRole('button', { name: '1wk' }));
+    expect(number('Realised volatility')).toHaveTextContent('—');
+  });
+
+  it('reads the put and the call when both stand exactly at the price', () => {
+    mockIV.data.surface = [option('put', 0, 0.22), option('call', 0, 0.2), option('call', 0.01, 0.2)] as never[];
+    render(<AnalyticsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Point at the price' }));
+    expect(screen.getByRole('region', { name: 'Volatility smile' })).toHaveTextContent('5000, at the price: put 22.0% priced 10.00, call 20.0% priced 10.00.');
+  });
+
+  it('stays on the nearest strike when new quotes move it', () => {
+    const { rerender } = render(<AnalyticsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Point above' }));
+    expect(screen.getByRole('region', { name: 'Volatility smile' })).toHaveTextContent('5050 call, 1.00% above: 20.0%');
+    mockIV.data = { ...mockIV.data, surface: [option('put', -0.012, 0.22), option('call', 0.008, 0.19)] as never[] };
+    rerender(<AnalyticsPage />);
+    expect(screen.getByRole('region', { name: 'Volatility smile' })).toHaveTextContent('5040 call, 0.80% above: 19.0%');
   });
 
   it('explains every number in words', () => {

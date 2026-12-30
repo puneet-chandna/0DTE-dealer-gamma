@@ -99,7 +99,12 @@ class DemoDataService:
         key = (provider, symbol)
         tick = int(unix_time()) // WEBSOCKET_BUCKET_SECONDS
         kept = self._playing.get(key)
-        if kept is None or kept[0] != tick or all(capture is not kept[1] for capture in captures):
+        # The history may have been read again since, so the same capture can be a new object.
+        still_there = kept is not None and any(
+            (capture.timestamp, capture.spot_price) == (kept[1].timestamp, kept[1].spot_price)
+            for capture in captures
+        )
+        if kept is None or kept[0] != tick or not still_there:
             halfway = captures[len(captures) // 2]
             capture = halfway
             if kept is not None:

@@ -33,6 +33,7 @@ describe('qualified static model panels', () => {
     render(<GammaDecayClock data={{ ...snapshot, timestamp: '2026-10-16T19:59:59Z' }} />);
     expect(screen.getByText('<1m')).toBeInTheDocument();
     expect(screen.getByText('152.97×')).toBeInTheDocument();
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '4:00 PM, <1m left, gamma 152.97× that at 9:30');
   });
 
   it.each(['invalid', '2026-03-30T13:00:00Z', '2026-03-29T19:30:00Z'])('keeps the time factor unavailable outside a valid weekday illustration: %s', (timestamp) => {

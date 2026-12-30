@@ -30,7 +30,10 @@ function buildLayout(rows: Row[], spot: number, { width, height, rem }: ElementS
   const most = Math.max(...shown.flatMap((row) => [Math.abs(row.charm), Math.abs(row.vanna)]));
   if (!(most > 0)) return null;
   const slot = right / shown.length;
-  const x = scale([shown[0].strike, shown[shown.length - 1].strike], [slot / 2, right - slot / 2]);
+  // One strike stands in the middle, with the price a quarter of the width to its side.
+  const [first, last] = [shown[0].strike, shown[shown.length - 1].strike];
+  const away = Math.abs(first - spot) || 1;
+  const x = first === last ? scale([first - away, first + away], [right / 4, right * 0.75]) : scale([first, last], [slot / 2, right - slot / 2]);
   return { shown, places: shown.map((row) => x(row.strike)), x, y: scale([-most, most], [bottom - rem * 0.4, rem * 0.6]), most, bar: clamp(slot * 0.36, 2, rem), bottom, right, rem };
 }
 

@@ -27,6 +27,7 @@
   .flows-page .key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .flows-page .key > div:nth-child(n) { padding-left: 1rem; }
   .flows-page .key > div:nth-child(odd) { padding-left: 1.4rem; }
+  .flows-page .board { grid-template-rows: 38rem; }
   .flows-page .board .pane { grid-column: 1 / -1; }
   .flows-page .readout .minor { display: none; }
 }

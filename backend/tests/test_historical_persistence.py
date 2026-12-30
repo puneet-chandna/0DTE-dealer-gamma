@@ -1033,6 +1033,43 @@ async def test_replays_are_read_once_until_another_capture_is_saved(history_serv
 
 
 @pytest.mark.asyncio
+async def test_a_replay_read_during_a_save_is_not_kept(history_service):
+    service, _ = history_service
+    captured_at = datetime(2026, 3, 27, 10, 40, tzinfo=ET)
+
+    async def save(minutes: int, spot_price: float) -> None:
+        await service.persist_capture(
+            provider="yfinance",
+            symbol="SPX",
+            snapshot=_build_snapshot(captured_at + timedelta(minutes=minutes), spot_price=spot_price),
+            options_df=_build_options_df(),
+            force_raw_capture=True,
+        )
+
+    async def replay():
+        return await service.get_historical_snapshots(
+            provider="yfinance",
+            symbol="SPX",
+            start_date=captured_at.date(),
+            end_date=captured_at.date(),
+            interval="5s",
+            prefer_replay=True,
+        )
+
+    await save(0, 6349.0)
+    load = service._load_snapshot_records
+
+    async def load_then_save(**kwargs):
+        rows = await load(**kwargs)
+        await save(1, 6341.2)
+        return rows
+
+    with patch.object(service, "_load_snapshot_records", load_then_save):
+        assert [snapshot.spot_price for snapshot in await replay()] == [6349.0]
+    assert [snapshot.spot_price for snapshot in await replay()] == [6349.0, 6341.2]
+
+
+@pytest.mark.asyncio
 async def test_demo_historical_falls_back_to_synthetic_when_no_persisted_snapshots_exist(
     history_service,
 ):

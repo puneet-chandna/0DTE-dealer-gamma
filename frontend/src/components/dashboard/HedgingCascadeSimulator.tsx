@@ -67,7 +67,7 @@ function HedgingCascadeSimulatorComponent({ data }: { data?: GEXSnapshot | null 
   const crossing = zero === null ? null : zero - data.spot_price;
   const target = data.spot_price + move;
   // Which side of zero gamma the move would end on, because hedging changes direction there.
-  const passes = crossing !== null && Math.sign(move - crossing) !== Math.sign(-crossing);
+  const passes = crossing !== null && (move - crossing) * -crossing < 0;
   // Rounds too small to print would only add rows of zeros.
   const shown = (result?.steps ?? []).filter((step, index) => index === 0 || Math.abs(step.marketImpact) >= 0.05);
   const [verdict, tone] = !result ? [null, null]

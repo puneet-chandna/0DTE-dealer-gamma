@@ -104,15 +104,18 @@ function Assumptions({ run, result }: { run: BacktestParams; result?: VectorBTBa
   </details>;
 }
 
+/** The settings form, so a button outside it checks the same fields. */
+const SETTINGS = 'backtest-settings';
+
 /** Before the first run: what the current settings would do, and what will be drawn here. */
-function Idle({ params, ready, onRun }: { params: BacktestParams; ready: boolean; onRun: () => void }) {
+function Idle({ params, ready }: { params: BacktestParams; ready: boolean }) {
   return <div className="idle-chart">
     <div className="sketch" aria-hidden="true"><i /><i /></div>
     <div className="empty" role="status">
       <strong>Nothing has been run yet</strong>
       <p className="prose">With these settings it buys when net GEX falls below <b>{formatGEX(params.entry_threshold)}</b>, sells when it rises above <b>{formatGEX(params.exit_threshold)}</b>, and starts with <b>${params.initial_cash.toLocaleString('en-US')}</b>.</p>
       <p className="muted small">The account will be drawn here, green over the starting cash and red under it, with every fall from its high below.</p>
-      <div className="actions"><button type="button" className="btn" disabled={!ready} onClick={onRun}>Run with these settings</button></div>
+      <div className="actions"><button type="submit" form={SETTINGS} className="btn" disabled={!ready}>Run with these settings</button></div>
     </div>
   </div>;
 }
@@ -174,7 +177,7 @@ export default function BacktestPage() {
     </div>
     <div className={`panes run${hasResults ? '' : ' without-results'}`}>
       <section className="pane params" aria-label="Settings">
-        <form className="form" onSubmit={onSubmit}>
+        <form id={SETTINGS} className="form" onSubmit={onSubmit}>
           <div><label htmlFor="backtest-start">From</label><input id="backtest-start" className="field" type="date" required max={params.end_date || today} value={params.start_date} onChange={(event) => set({ start_date: event.target.value })} /></div>
           <div><label htmlFor="backtest-end">To</label><input id="backtest-end" className="field" type="date" required min={params.start_date} max={today} value={params.end_date} onChange={(event) => set({ end_date: event.target.value })} /></div>
           {futureDate && <p role="alert" className="notice small full">That date is in the future. The latest session you can test is {today}.</p>}
@@ -196,7 +199,7 @@ export default function BacktestPage() {
           {running ? <div className="waiting" role="status"><strong>Running the backtest</strong></div>
             : error && submitted ? <EmptyState title="The backtest could not run" reason={error.message} onRetry={() => void refetch()} offerDemo />
             : result ? <ChartErrorBoundary chartName="The equity curve"><EquityCurveChart equityCurve={result.equity_curve} initialCash={result.initial_cash ?? submitted?.initial_cash ?? 100000} timestamps={result.equity_timestamps} /></ChartErrorBoundary>
-            : <Idle params={params} ready={validDates} onRun={run} />}
+            : <Idle params={params} ready={validDates} />}
         </div></div>
         {hasResults && <Assumptions run={submitted} result={result} />}
       </section>

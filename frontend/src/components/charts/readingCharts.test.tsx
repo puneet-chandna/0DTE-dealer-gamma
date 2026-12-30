@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HiddenFlowsPanel } from '../dashboard/HiddenFlowsPanel';
 import { EquityCurveChart } from './EquityCurveChart';
 import { IVSkewChart } from './IVSkewChart';
 import { IVSurfaceChart, moneynessTicks } from './IVSurfaceChart';
@@ -66,6 +67,22 @@ describe('price history', () => {
   });
 });
 
+describe('charm and vanna by strike', () => {
+  it('keeps the price apart from a lone strike beside it', () => {
+    const flows = { charm_flow: 1e6, vanna_flow: 0, net_hidden_flow: 1e6, charm_by_strike: { 5800: 1e6 }, vanna_by_strike: {} };
+    const place = (spot: number) => {
+      const { container, unmount } = render(<HiddenFlowsPanel data={flows} spot={spot} />);
+      const found = [container.querySelector('line[stroke="var(--spot)"]')!, container.querySelector('text[text-anchor="middle"]')!].map((node) => Number(node.getAttribute('x1') ?? node.getAttribute('x')));
+      unmount();
+      return found;
+    };
+    const [price, strike] = place(5801);
+    expect(price).toBeGreaterThan(strike + 100);
+    const [same, middle] = place(5800);
+    expect(same).toBe(middle);
+  });
+});
+
 describe('volatility smile', () => {
   const chain = [
     { strike: 100, type: 'call', iv: 0.2, mid_price: 1.1, moneyness: 0 },
@@ -83,6 +100,21 @@ describe('volatility smile', () => {
     expect(onAt).toHaveBeenLastCalledWith(0);
     fireEvent.blur(chart);
     expect(onAt).toHaveBeenLastCalledWith(null);
+  });
+
+  it('gives a put and a call at the price one stop, so the arrow keys get past them', () => {
+    const onAt = vi.fn();
+    const both = [...chain, { strike: 100, type: 'put', iv: 0.22, mid_price: 1.3, moneyness: 0 }];
+    render(<IVSurfaceChart data={both} spot={100} at={0} onAt={onAt} />);
+    const chart = screen.getByRole('slider');
+    expect(chart).toHaveAttribute('aria-valuetext', '100 put, 0% from the price, 22.0% volatility, priced 1.30. 100 call, 0% from the price, 20.0% volatility, priced 1.10');
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    expect(onAt).toHaveBeenLastCalledWith(0.1);
+  });
+
+  it('uses the whole width when there are only puts', () => {
+    const { container } = render(<IVSurfaceChart data={chain.slice(2, 3)} spot={100} />);
+    expect(Number(container.querySelector('line[stroke="var(--spot)"]')!.getAttribute('x1'))).toBeGreaterThan(900);
   });
 
   it('marks the price, the implied move, and the strike under each distance', () => {

@@ -18,13 +18,16 @@ export const useHawkesHistory = create<{ bySource: Record<string, HawkesPoint[]>
   record: (source, snapshot) => set((state) => {
     const hawkes = snapshot?.advanced_analytics?.hawkes;
     const time = Date.parse(snapshot?.timestamp ?? '');
-    if (!hawkes?.baseline_ready || ![time, hawkes.call_intensity, hawkes.put_intensity].every(Number.isFinite)) return state;
     const seen = state.bySource[source] ?? [];
     const last = seen[seen.length - 1]?.time ?? -Infinity;
-    // Asking twice for one capture gives a faded copy of the same score, so the first answer stands.
-    if (time === last || (time < last && !source.startsWith('demo'))) return state;
     // The demo plays saved captures in a loop. When it goes back to an earlier one, the chart starts again.
-    const kept = time < last ? [] : seen;
+    const again = time < last && source.startsWith('demo');
+    const kept = again ? [] : seen;
+    if (!hawkes?.baseline_ready || ![time, hawkes.call_intensity, hawkes.put_intensity].every(Number.isFinite)) {
+      return again ? { bySource: { ...state.bySource, [source]: kept } } : state;
+    }
+    // Asking twice for one capture gives a faded copy of the same score, so the first answer stands.
+    if (time === last || (time < last && !again)) return state;
     const point = { time, calls: hawkes.call_intensity, puts: hawkes.put_intensity, squeeze: Number.isFinite(hawkes.squeeze_score) ? hawkes.squeeze_score * 100 : 0 };
     return { bySource: { ...state.bySource, [source]: [...kept, point].slice(-KEPT) } };
   }),

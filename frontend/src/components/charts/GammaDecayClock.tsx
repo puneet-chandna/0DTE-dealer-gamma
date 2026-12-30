@@ -68,7 +68,8 @@ function GammaDecayClockComponent({ data }: { data?: GEXSnapshot | null }) {
   const cursor = usePlotCursor({
     count: minutes.length, index: index ?? nearest(minutes, clock?.elapsed ?? 0), onIndex: setPointed, label: 'Gamma at the money through the day',
     indexAt: (at) => (layout ? nearest(minutes.map(layout.x), at) : 0),
-    describe: (at) => { const { when, left, factor } = read(minutes[at] ?? 0); return `${when}, ${left} left, gamma ${factor} that at 9:30`; },
+    // Until someone points, it reads the capture itself, like the line above the chart.
+    describe: (at) => { const { when, left, factor } = read(index === null && clock ? clock.elapsed : minutes[at] ?? 0); return `${when}, ${left} left, gamma ${factor} that at 9:30`; },
   });
   if (!data) return null;
 

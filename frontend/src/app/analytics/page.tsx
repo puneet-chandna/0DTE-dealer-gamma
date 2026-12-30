@@ -6,7 +6,7 @@ import { DataContext } from '@/components/ui/DataContext';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useIVSurface, useRiskFreeRate, useTechnicalIndicators } from '@/hooks/useAnalyticsData';
 import { distance, priceNote, skewNote, smileNote } from '@/lib/analyticsNotes';
-import { impliedMove, samePlace, sidesAt, smile as readSmile } from '@/lib/smile';
+import { impliedMove, nearestStrike, samePlace, sidesAt, smile as readSmile } from '@/lib/smile';
 import { useAnalyticsView, type Layers } from '@/stores/analyticsViewStore';
 import { useUIStore } from '@/stores/uiStore';
 import { PROVIDER_FEATURES, type IVSurfacePoint } from '@/types';
@@ -44,7 +44,13 @@ const Loading = ({ children }: { children: string }) => <div className="loading"
 /** What the pointer is on in the smile, and what an equal move the other way is priced at. */
 function SmileReadout({ surface, at }: { surface: IVSurfacePoint[]; at: number }) {
   const { puts, calls } = readSmile(surface);
-  const point = (at < 0 ? puts : calls).find((item) => samePlace(item.moneyness, at));
+  const here = (item: { moneyness: number }) => samePlace(item.moneyness, at);
+  if (samePlace(at, 0)) {
+    // A put and a call can both stand exactly at the price, so neither is left out.
+    const both = ([['put', puts.find(here)], ['call', calls.find(here)]] as const).flatMap(([side, item]) => (item ? [{ side, item }] : []));
+    return both.length ? <><b>{both[0].item.strike}</b>, at the price: {both.map(({ side, item }, index) => <span key={side}>{index > 0 && ', '}{side} <b>{item.iv.toFixed(1)}%</b> priced <b>{item.price.toFixed(2)}</b></span>)}.</> : null;
+  }
+  const point = (at < 0 ? puts : calls).find(here);
   const { put, call } = sidesAt(surface, Math.abs(at));
   if (!point) return null;
   const other = at < 0 ? call : put;
@@ -63,7 +69,7 @@ export default function AnalyticsPage() {
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>('3mo');
   const [interval, setInterval] = useState<(typeof INTERVALS)[number]>('1d');
   // One distance from spot, shared by the smile and the skew so both show the same place.
-  const [at, setAt] = useState<number | null>(null);
+  const [pointed, setAt] = useState<number | null>(null);
   const layers = useAnalyticsView((state) => state.layers);
   const { selectedProvider, demoModeEnabled } = useUIStore();
   const features = PROVIDER_FEATURES[selectedProvider as keyof typeof PROVIDER_FEATURES] ?? PROVIDER_FEATURES.yfinance;
@@ -78,6 +84,7 @@ export default function AnalyticsPage() {
   const prices = history.error ? undefined : history.data;
   const daily = needsDays ? (days.error ? undefined : days.data) : prices;
   const surface = smile?.surface;
+  const at = pointed === null || !surface ? null : nearestStrike(surface, pointed);
 
   const ivPane = (title: string, chart: ReactNode) => <Fill><ChartErrorBoundary chartName={title}>
     {!features.supportsIvSurface ? <EmptyState title={`${features.displayName} has no volatility data`} reason="Choose another provider at the top." />

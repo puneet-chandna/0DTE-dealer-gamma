@@ -23,6 +23,9 @@ describe('implied move', () => {
   it('is the cost of the call and put at the nearest strike that has both', () => {
     expect(impliedMove(chain, 731.4)).toEqual({ strike: 731, cost: expect.closeTo(1.96), percent: expect.closeTo((1.96 / 731.4) * 100) });
   });
+  it('takes a strike exactly half a percent away on either side', () => {
+    for (const strike of [99.5, 100.5]) expect(impliedMove([option(strike, 'call', 0.2), option(strike, 'put', 0.2)], 100)?.strike).toBe(strike);
+  });
   it('is missing without a priced pair near the price', () => {
     expect(impliedMove(chain.filter((item) => item.type === 'call'), 731.4)).toBeNull();
     expect(impliedMove(chain, 740)).toBeNull();

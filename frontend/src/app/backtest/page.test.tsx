@@ -124,6 +124,14 @@ describe('BacktestPage reviewer demo validation', () => {
     expect(mockUseVectorbtBacktest).toHaveBeenLastCalledWith(expect.objectContaining({ entry_threshold: -2e9 }), true);
   });
 
+  it('checks the settings from either button', () => {
+    render(<BacktestPage />);
+    fireEvent.change(screen.getByLabelText('Starting cash ($)'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run with these settings' }));
+    expect(mockUseVectorbtBacktest).not.toHaveBeenCalledWith(expect.objectContaining({ initial_cash: 0 }), true);
+    expect(screen.getByText(/nothing has been run yet/i)).toBeInTheDocument();
+  });
+
   it('keeps the results in place while a run is on its way, without old numbers', () => {
     mockUseVectorbtBacktest.mockImplementation((params) => ({ data: undefined, isLoading: params !== null, isFetching: params !== null, error: null }));
     render(<BacktestPage />);

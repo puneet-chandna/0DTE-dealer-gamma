@@ -352,6 +352,8 @@ def test_demo_plays_saved_captures_in_order_for_every_reader(monkeypatch):
     first = play(0, captures[:3])
     assert first.spot_price == 6001.0
     assert play(1, captures[:3]) == first
+    # The history read again gives equal captures in new objects, which is no reason to move on.
+    assert play(0, [capture.model_copy(deep=True) for capture in captures]) == first
     second, third = play(5, captures), play(5, captures)
     assert [second.spot_price, third.spot_price] == [6002.0, 6003.0]
     # In order, the activity model sees volume grow, so the demo has activity to show.

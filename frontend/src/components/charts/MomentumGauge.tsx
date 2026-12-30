@@ -15,7 +15,7 @@ const outOf100 = (score: number) => (Number.isFinite(score) ? Math.round(score) 
 
 /** A half circle from puts to calls. The needle leans to the busier side. */
 function Dial({ calls, puts }: { calls: number; puts: number }) {
-  const lean = calls + puts < QUIET * 2 ? 0 : clamp((calls - puts) / (calls + puts), -1, 1);
+  const lean = Math.max(calls, puts) < QUIET ? 0 : clamp((calls - puts) / (calls + puts), -1, 1);
   const says = lean === 0 ? 'Even' : lean > 0 ? 'Calls lead' : 'Puts lead';
   return <svg className="dial" viewBox="0 0 120 74" role="img" aria-label={`${says}. Calls ${calls.toFixed(2)}, puts ${puts.toFixed(2)}`}>
     <defs><linearGradient id="hawkes-dial"><stop offset=".04" stopColor="var(--neg)" /><stop offset=".5" stopColor="#4a4a46" /><stop offset=".96" stopColor="var(--pos)" /></linearGradient></defs>
@@ -59,6 +59,8 @@ function History({ points }: { points: HawkesPoint[] }) {
   const [pointed, setPointed] = useState<number | null>(null);
   const found = points.findIndex((point) => point.time === pointed);
   const index = found === -1 ? null : found;
+  // The demo starts its day again, and a capture chosen the first time around should not come back chosen.
+  if (pointed !== null && index === null) setPointed(null);
   const read = (point: HawkesPoint) => [['Calls', point.calls.toFixed(2)], ['Puts', point.puts.toFixed(2)], ['Squeeze', String(outOf100(point.squeeze))]];
   const cursor = usePlotCursor({
     count: Math.max(points.length, 1), index, onIndex: (at) => setPointed(at === null ? null : points[at]?.time ?? null), label: `Hawkes activity, ${points.length} captures`,
@@ -109,7 +111,7 @@ function MomentumGaugeComponent({ data, history = [] }: { data?: HawkesState | n
         <dt>Calls</dt><dd><Figure>{calls.toFixed(2)}</Figure></dd>
         <dt>Puts</dt><dd><Figure>{puts.toFixed(2)}</Figure></dd>
         <dt>Squeeze score</dt><dd><Figure>{`${outOf100(data.squeeze_score * 100)} / 100`}</Figure></dd>
-        <dt>Volume jumps</dt><dd><Figure>{String(data.event_count ?? 0)}</Figure></dd>
+        <dt>Contracts that jumped</dt><dd><Figure>{String(data.event_count ?? 0)}</Figure></dd>
       </dl>
     </div>
     <div className="past"><History points={history} /></div>

@@ -11,6 +11,10 @@
 .gamma-field .strongest li[data-tone='pos'] { --tone: var(--pos); }
 .gamma-field .strongest li[data-tone='neg'] { --tone: var(--neg); }
 .gamma-field .strongest b { font-weight: 500; }
+@container flows (max-width: 700px) {
+  .gamma-field .strongest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gamma-field .strongest li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .gamma-field .strongest span { text-align: right; }
 .gamma-field .strongest small { grid-column: 1 / -1; color: var(--text-2); font-size: .86rem; }
 

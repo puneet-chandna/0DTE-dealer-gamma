@@ -31,6 +31,15 @@ describe('Hawkes history', () => {
     expect(points('demo:yfinance').map((point) => new Date(point.time).getUTCSeconds())).toEqual([10, 15]);
   });
 
+  it('clears the demo as soon as it loops, even when that capture has no score yet', () => {
+    record(capture(50), 'demo:yfinance');
+    record(capture(10, { baseline_ready: false }), 'demo:yfinance');
+    expect(points('demo:yfinance')).toEqual([]);
+    record(capture(50));
+    record(capture(10, { baseline_ready: false }));
+    expect(points()).toHaveLength(1);
+  });
+
   it('leaves out captures with no usable score', () => {
     record(null);
     record(capture(0, null));

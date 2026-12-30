@@ -93,6 +93,8 @@ describe('HedgingCascadeSimulator', () => {
   it('jumps to a common move and says where price would be', () => {
     render(<HedgingCascadeSimulator data={{ ...snapshot(-1e9, 6000), zero_gamma_level: 6040, metrics: { zero_gamma_crossing_found: true } }} />);
     expect(screen.getByText('to 6,030')).toBeInTheDocument();
+    moveSlider(40);
+    expect(screen.getByText('to 6,040')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '+1%' }));
     expect(screen.getByRole('slider')).toHaveValue('60');
     expect(screen.getByRole('button', { name: '+1%' })).toHaveAttribute('aria-pressed', 'true');

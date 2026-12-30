@@ -1,5 +1,6 @@
 /** Reads one volatility per strike out of a chain, the way options desks quote it. */
 import type { IVSurfacePoint } from '@/types';
+import { nearest } from './plot';
 
 export interface SmilePoint { moneyness: number; iv: number; strike: number; price: number }
 
@@ -21,6 +22,13 @@ export function smile(surface: IVSurfacePoint[]): { puts: SmilePoint[]; calls: S
 /** Closer than this, two distances are the same strike seen from either side of rounding. */
 const SAME = 1e-9;
 export const samePlace = (a: number, b: number) => Math.abs(a - b) < SAME;
+
+/** The strike nearest to a distance someone pointed at, because distances shift when the price moves. */
+export function nearestStrike(surface: IVSurfacePoint[], moneyness: number): number | null {
+  const { puts, calls } = smile(surface);
+  const places = [...puts, ...calls].map((item) => item.moneyness);
+  return places.length ? places[nearest(places, moneyness)] : null;
+}
 
 /** Volatility at a distance from spot, on the straight line between the two nearest strikes. */
 export function volatilityAt(points: SmilePoint[], moneyness: number): number | null {
@@ -85,7 +93,7 @@ export function impliedMove(surface: IVSurfacePoint[], spot: number): ImpliedMov
   });
   if (!pairs.length) return null;
   const { strike, cost, distance } = pairs.reduce((best, pair) => (pair.distance < best.distance ? pair : best));
-  return distance > AT_THE_MONEY / 2 ? null : { strike, cost, percent: (cost / spot) * 100 };
+  return distance > AT_THE_MONEY / 2 + SAME ? null : { strike, cost, percent: (cost / spot) * 100 };
 }
 
 /** Round axis steps that always include zero, so no two labels read the same. */

@@ -4,7 +4,7 @@ import { memo, useId, useMemo } from 'react';
 import { useElementSize, type ElementSize } from '@/hooks/useElementSize';
 import { usePlotCursor } from '@/hooks/usePlotCursor';
 import { area, line, nearest, roundTicks, scale, type Point, type Scale } from '@/lib/plot';
-import { atMoneyVolatility, smile, volatilityAt, type ImpliedMove, type SmilePoint } from '@/lib/smile';
+import { atMoneyVolatility, samePlace, smile, volatilityAt, type ImpliedMove, type SmilePoint } from '@/lib/smile';
 import type { IVSurfacePoint } from '@/types';
 
 /** Round, evenly spaced ticks that always include spot (zero), plus the decimals they need. */
@@ -38,7 +38,7 @@ function buildLayout(all: SmilePoint[], size: ElementSize): Layout | null {
   const peak = Math.max(...all.map((point) => point.iv));
   return {
     size, left, right, top, bottom,
-    x: scale([low, high || 1], [left + rem * 0.4, right - rem * 0.4]),
+    x: scale([low, high > low ? high : low + 1], [left + rem * 0.4, right - rem * 0.4]),
     y: scale([0, peak * 1.04], [bottom, top]),
     ticks: moneynessTicks(low, high),
     volatility: roundTicks(0, peak * 1.04, Math.max(2, (bottom - top) / (rem * 2.8))).ticks,
@@ -101,16 +101,16 @@ function IVSurfaceChartComponent({ data, spot, move, at = null, onAt = nothing }
   const sides = useMemo<Side[]>(() => [{ points: puts, colour: 'var(--neg)', fill: 'put' }, { points: calls, colour: 'var(--pos)', fill: 'call' }], [puts, calls]);
   const [plotRef, size] = useElementSize<HTMLDivElement>();
   const layout = useMemo(() => buildLayout(all, size), [all, size]);
-  const distances = useMemo(() => all.map((point) => point.moneyness), [all]);
+  // A put and a call exactly at the price share one stop, or the arrow keys would never get past it.
+  const stops = useMemo(() => all.filter((point, order) => !order || !samePlace(point.moneyness, all[order - 1].moneyness)), [all]);
+  const distances = useMemo(() => stops.map((point) => point.moneyness), [stops]);
   const index = at === null || !all.length ? null : nearest(distances, at);
   const cursor = usePlotCursor({
-    count: all.length, index, label: `Volatility smile, ${all.length} strikes`,
-    onIndex: (next) => onAt(next === null ? null : all[next].moneyness),
+    count: stops.length, index, label: `Volatility smile, ${all.length} strikes`,
+    onIndex: (next) => onAt(next === null ? null : stops[next].moneyness),
     indexAt: (x) => (layout ? nearest(distances.map(layout.x), x) : 0),
-    describe: (where) => {
-      const point = all[where];
-      return point ? `${point.strike} ${where < puts.length ? 'put' : 'call'}, ${moneyness(point.moneyness, 2)} from the price, ${point.iv.toFixed(1)}% volatility, priced ${point.price.toFixed(2)}` : '';
-    },
+    describe: (where) => sides.flatMap(({ points, fill }) => points.filter((point) => stops[where] && samePlace(point.moneyness, stops[where].moneyness))
+      .map((point) => `${point.strike} ${fill}, ${moneyness(point.moneyness, 2)} from the price, ${point.iv.toFixed(1)}% volatility, priced ${point.price.toFixed(2)}`)).join('. '),
   });
   if (!all.length) return <div className="empty">No option prices were usable for implied volatility.</div>;
 

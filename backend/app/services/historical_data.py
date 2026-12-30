@@ -94,6 +94,7 @@ class HistoricalDataService:
         self._session_factory = session_factory
         self._replays: dict[tuple[Any, ...], tuple[float, list[GEXSnapshot]]] = {}
         self._replay_lock = asyncio.Lock()
+        self._saves = 0
 
     def _get_session_factory(self) -> async_sessionmaker[AsyncSession]:
         return self._session_factory or get_session_factory()
@@ -339,6 +340,7 @@ class HistoricalDataService:
                     symbol=underlying,
                 )
                 await session.commit()
+                self._saves += 1
                 self._replays.clear()
             return rebuilt_count
         except Exception as exc:
@@ -387,6 +389,7 @@ class HistoricalDataService:
             kept = self._replays.get(key)
             if kept is not None and monotonic() - kept[0] < REPLAY_KEPT_SECONDS:
                 return list(kept[1])
+            saves = self._saves
             snapshots = await self._read_historical_snapshots(
                 provider=provider,
                 symbol=symbol,
@@ -397,7 +400,8 @@ class HistoricalDataService:
                 include_strikes=include_strikes,
             )
             self._replays.pop(key, None)
-            if snapshots:
+            # A capture saved during the read may be missing from it, so that read is not kept.
+            if snapshots and saves == self._saves:
                 while len(self._replays) >= REPLAYS_KEPT:
                     self._replays.pop(next(iter(self._replays)))
                 self._replays[key] = (monotonic(), snapshots)
@@ -405,6 +409,7 @@ class HistoricalDataService:
 
     def _forget_replays(self, provider: str, symbol: str) -> None:
         """Read this stream's replays again next time, because it has a new capture."""
+        self._saves += 1
         for key in [key for key in self._replays if key[:2] == (provider, symbol)]:
             del self._replays[key]
 
