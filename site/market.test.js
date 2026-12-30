@@ -41,3 +41,11 @@ test('a day ends at the close and leaves a full path', () => {
   assert.ok(day.path.every((price) => Math.abs(price - OPEN_PRICE) <= 130));
   assert.ok(new Set(day.path).size > 300);
 });
+
+test('the hand feels the ground that is drawn, right up to the close', () => {
+  const day = new Day();
+  day.minute = 385;
+  day.price = 7393;
+  assert.equal(day.gex, netGex(7393, 385, day.volatility));
+  assert.ok(day.gex < 0 && day.hold < 1);
+});

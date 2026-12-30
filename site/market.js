@@ -68,7 +68,7 @@ export class Day {
     this.grabbedAt = OPEN_PRICE;
   }
 
-  get gex() { return netGex(this.price, Math.min(this.minute, SESSION - 12), this.volatility); }
+  get gex() { return netGex(this.price, this.minute, this.volatility); }
   get volatility() { return volatility(this.price); }
   /** How hard the ground holds: above 1 it damps a move, below 1 it adds to it. */
   get hold() { return Math.min(7, Math.max(0.3, 1 + 0.28 * (this.gex / 1e9))); }

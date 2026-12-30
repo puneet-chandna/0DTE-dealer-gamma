@@ -13,6 +13,7 @@ const RISE = 1.6; // seconds for the ground to come up
 const PAUSE = 3; // seconds at the close before a new day
 /** Where the app's own chart sits in app.webp, as fractions of the picture. */
 const APP = { width: 1600, height: 860 };
+const SMALLEST = 240; // pixels across, however short the screen
 const CHART = { left: 19.6 / 1600, right: 761.9 / 1600, top: 10.4 / 860, bottom: 831.3 / 860 };
 
 const day = new Day();
@@ -89,14 +90,16 @@ function measure() {
   words.className = 'words';
   let under = width - 2 * edge;
   let heading = 0;
-  for (let i = 0; i < 2; i += 1) { // A narrower window can wrap its heading, which leaves less room.
+  for (let i = 0; i < 6; i += 1) { // A narrower window can wrap its heading, which leaves less room.
     Object.assign(words.style, { left: '0', right: `${width - under}px` });
     heading = words.offsetHeight;
-    under = Math.min(under, (stage - bar - heading - gap - foot) * shape);
+    const fits = Math.max(SMALLEST, (stage - bar - heading - gap - foot) * shape);
+    if (fits >= under - 1) break;
+    under = fits;
   }
   const column = 20 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const besideIt = Math.min(width - 2 * edge - column - 2 * gap, (stage - bar - foot) * shape);
-  const beside = wide && besideIt > under;
+  const beside = besideIt > Math.max(SMALLEST, under);
   const size = beside ? besideIt : under;
   const tall = size / shape;
   const left = beside ? width - edge - size : (width - size) / 2;
@@ -184,18 +187,28 @@ function say() {
     day.recount(); // The sentence below describes this side of the line only.
   }
   const moved = day.price - day.grabbedAt;
-  if (day.target === null || Math.abs(moved) < 0.5) return;
+  if (day.target === null || Math.abs(moved) < 0.5) {
+    describe(points(day.price));
+    return;
+  }
   const against = Math.sign(day.traded) !== Math.sign(moved);
   ledger.innerHTML = `You pushed it <b>${moved > 0 ? 'up' : 'down'} ${Math.abs(moved).toFixed(1)} points</b>. Dealers ${day.traded > 0 ? 'bought' : 'sold'} <b class="${against ? 'pos' : 'neg'}">${money(day.traded)}</b> of the index ${against ? 'against you, which slows the move.' : 'with you, which speeds it up.'}`;
-  hand.setAttribute('aria-valuenow', Math.round(day.price));
-  hand.setAttribute('aria-valuetext', `${points(day.price)}. ${ledger.textContent}`);
+  describe(`${points(day.price)}. ${ledger.textContent}`);
+}
+
+/** Keeps the slider's value true for screen readers, once for each whole point the price moves. */
+function describe(text) {
+  const price = String(Math.round(day.price));
+  if (hand.getAttribute('aria-valuenow') === price && hand.hasAttribute('aria-valuetext')) return;
+  hand.setAttribute('aria-valuenow', price);
+  hand.setAttribute('aria-valuetext', text);
 }
 
 const SAMPLE = [7360, 2600]; // the strike written out in the maths section
 const parts = Object.fromEntries([...document.querySelectorAll('[data-part]')].map((node) => [node.dataset.part, node]));
 function writeSum() {
   const [strike, contracts] = SAMPLE;
-  const gex = strikeGex(day.price, strike, contracts, Math.min(day.minute, SESSION - 5), day.volatility);
+  const gex = strikeGex(day.price, strike, contracts, day.minute, day.volatility);
   parts.contracts.textContent = contracts.toLocaleString('en-US');
   parts.gamma.textContent = (gex / (contracts * day.price * day.price)).toFixed(4);
   parts.square.textContent = `${points(day.price)}²`;
@@ -248,6 +261,7 @@ function frame(now) {
 
 function drag() {
   let from = null;
+  let letGo = 0;
   const touch = () => { touched = true; $('#hint').style.visibility = 'hidden'; };
   /** The price under a pointer: how far it has moved along the ground's own price direction. */
   const priceAt = (event) => {
@@ -258,6 +272,7 @@ function drag() {
   };
   hand.addEventListener('pointerdown', (event) => {
     if (event.button) return;
+    clearTimeout(letGo);
     hand.setPointerCapture(event.pointerId);
     from = { x: event.clientX, y: event.clientY, price: day.price };
     pointer = { x: event.clientX, y: event.clientY };
@@ -273,10 +288,9 @@ function drag() {
   hand.addEventListener('pointerup', release);
   hand.addEventListener('pointercancel', release);
 
-  let letGo = 0;
   addEventListener('keydown', (event) => {
     const push = { ArrowDown: -1, ArrowLeft: -1, ArrowUp: 1, ArrowRight: 1 }[event.key];
-    if (!push || event.ctrlKey || event.metaKey || event.altKey || document.activeElement !== hand && /Up|Down/.test(event.key) || scrollY > layout.height || event.target.closest('pre, .command')) return;
+    if (!push || from || event.ctrlKey || event.metaKey || event.altKey || document.activeElement !== hand && /Up|Down/.test(event.key) || scrollY > layout.height || event.target.closest('pre, .command')) return;
     event.preventDefault();
     day.grab((day.target ?? day.price) + push * (event.shiftKey ? 12 : 5));
     clearTimeout(letGo);
@@ -288,7 +302,7 @@ function drag() {
 function install() {
   const system = /Windows/.test(navigator.userAgent) ? 'windows' : /Mac OS X/.test(navigator.userAgent) && !navigator.maxTouchPoints ? 'mac' : /Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'linux' : null;
   const mine = system && $(`[data-os~=${system}]`);
-  if (!system) $('#release').textContent = 'Rehedge is made for a computer, so open rehedge.in there. ' + $('#release').textContent;
+  if (!system) $('#release').prepend('Rehedge is made for a computer, so open rehedge.in there. ');
   if (mine) { mine.classList.add('yours'); mine.parentElement.prepend(mine); }
 
   for (const button of document.querySelectorAll('.command button')) {
@@ -306,15 +320,15 @@ function install() {
     });
   }
 
-  // The commands need a release with installers in it. Say so until there is one.
+  // The page already says which version the commands need. This makes it exact when GitHub answers.
   fetch('https://api.github.com/repos/puneet-chandna/rehedge/releases/latest')
     .then((reply) => (reply.ok ? reply.json() : null))
     .then((release) => {
       if (!release) return;
       const ready = release.assets.some(({ name }) => name.startsWith('rehedge-'));
-      $('#release').textContent += ready
-        ? ` The latest version is ${release.tag_name.replace(/^v/, '')}.`
-        : ' The first version with installers, 0.9.0, isn’t out yet. These commands will work the day it is.';
+      $('#needs').textContent = ready
+        ? `The latest version is ${release.tag_name.replace(/^v/, '')}.`
+        : 'The first version with installers, 0.9.0, isn’t out yet. These commands will work the day it is.';
     })
     .catch(() => {}); // Offline or rate limited. The page is complete without it.
 }
@@ -334,8 +348,6 @@ try {
   scene = new Scene(canvas);
   measure();
   drag();
-  new ResizeObserver(measure).observe(document.body);
-  document.fonts.ready.then(measure);
   if (opening && calm) seconds = RISE;
   requestAnimationFrame((now) => { last = now; frame(now); });
   console.log('%cRehedge', 'font: 500 28px sans-serif; color: #f5c542', '\nThe whole page is market.js, scene.js and page.js. The maths has tests.\nhttps://github.com/puneet-chandna/rehedge');
@@ -344,3 +356,5 @@ try {
   document.body.classList.add('still');
   measure();
 }
+new ResizeObserver(measure).observe(document.body);
+document.fonts.ready.then(measure);
